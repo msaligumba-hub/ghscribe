@@ -392,7 +392,7 @@ function signedIn(name){
   show('vList');
 }
 function signedOut(){
-  token = null; store.del('ghs_token'); store.del('ghs_name'); store.del('ghs_role');
+  token = null; store.del('ghs_token'); store.del('ghs_c_mine'); store.del('ghs_c_shared'); jobsCache = []; sharedCache = []; detailCache.clear(); store.del('ghs_name'); store.del('ghs_role');
   $('#who').textContent = ''; $('#btnLogout').classList.add('hidden'); $('#tabs').classList.add('hidden');
   show('vAuth');
 }
@@ -418,10 +418,14 @@ $('#aGo').onclick = async () => {
 };
 
 /* ---------------- list ---------------- */
+// Show what we had last time straight away, then refresh from the server
+function cacheGet(k){ try { return JSON.parse(store.get('ghs_c_' + k) || 'null'); } catch (e) { return null; } }
+function cacheSet(k, v){ try { store.set('ghs_c_' + k, JSON.stringify(v)); } catch (e) {} }
 async function loadJobs(){
+  if (!jobsCache.length) { const c = cacheGet('mine'); if (c) { jobsCache = c; renderJobs(); } }
   try {
     const r = await api('listJobs');
-    jobsCache = r.jobs; renderJobs();
+    jobsCache = r.jobs; renderJobs(); cacheSet('mine', r.jobs);
     if (jobsCache.some(j => PENDING.includes(j.status))) {
       clearTimeout(pollTimer); pollTimer = setTimeout(() => { if (!$('#vList').classList.contains('hidden')) loadJobs(); }, 15000);
     }
@@ -452,7 +456,8 @@ function renderJobs(){
   $('#jobs').innerHTML = jobCards(jobsCache.filter(j => matches(j, q))) || `<div class="card muted">No matches.</div>`;
 }
 async function loadShared(){
-  try { sharedCache = (await api('listShared')).jobs; renderShared(); }
+  if (!sharedCache.length) { const c = cacheGet('shared'); if (c) { sharedCache = c; renderShared(); } }
+  try { sharedCache = (await api('listShared')).jobs; renderShared(); cacheSet('shared', sharedCache); }
   catch (e) { $('#sharedJobs').innerHTML = `<div class="card err">${esc(e.message)}</div>`; }
 }
 function renderShared(){
@@ -537,9 +542,25 @@ $('#jobs').onclick = async e => {
 };
 
 /* ---------------- detail ---------------- */
+const detailCache = new Map();   // transcripts opened this visit open instantly next time
 async function openJob(id, publicToken){
   show('vDetail');
   resetPlayer();
+  const cached = !publicToken && detailCache.get(id);
+  if (cached) {
+    $('#pubBar').classList.add('hidden'); $('#btnBack').classList.remove('hidden');
+    current = cached; renderDetail();
+    try {
+      const r = await api('getJob', { jobId: id });
+      if (current !== cached) return;  // user moved on
+      if (r.job.updated !== cached.job.updated || r.job.status !== cached.job.status || r.job.share !== cached.job.share || r.job.title !== cached.job.title) {
+        current = r; current.publicMode = false;
+        if (r.job.status === 'done') detailCache.set(id, r); else detailCache.delete(id);
+        renderDetail();
+      }
+    } catch (e) { /* keep showing what we have */ }
+    return;
+  }
   $('#pubBar').classList.toggle('hidden', !publicToken); $('#btnBack').classList.toggle('hidden', !!publicToken);
   $('#shareBox').classList.add('hidden');
   $('#dSummaryCard').classList.add('hidden'); $('#dTransCard').classList.add('hidden');
@@ -547,6 +568,10 @@ async function openJob(id, publicToken){
   try {
     const r = publicToken ? await api('getPublic', { s: publicToken }) : await api('getJob', { jobId: id });
     current = r; current.publicMode = !!publicToken; current.publicToken = publicToken; renderDetail();
+    if (!publicToken && r.job.status === 'done') {
+      detailCache.set(id, r);
+      if (detailCache.size > 15) detailCache.delete(detailCache.keys().next().value);
+    }
     if (!publicToken && PENDING.includes(r.job.status)) {
       pollTimer = setTimeout(() => { if (!$('#vDetail').classList.contains('hidden') && current?.job.id === id) openJob(id); }, 15000);
     }
@@ -626,17 +651,27 @@ async function loadAudio(){
   audioLoading = true;
   $('#pLoad').classList.add('hidden'); $('#pLoading').classList.remove('hidden');
   try {
-    const chunks = [];
-    for (let i = 0; i < job.audioParts; i++) {
-      const args = current.publicMode ? { s: current.publicToken, index:i } : { jobId: job.id, index:i };
-      const r = await retry(() => api('getAudio', args));
-      const bin = atob(r.data), bytes = new Uint8Array(bin.length);
-      for (let k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k);
-      chunks.push(bytes);
-      if (current.job.id !== job.id) return false;   // user opened another transcript
-      const pct = Math.round((i + 1) / job.audioParts * 100);
-      $('#pPct').textContent = pct + '%'; $('#pBar').style.width = pct + '%';
-    }
+    // Fetch several pieces at the same time; small pieces are grouped into one request
+    const n = job.audioParts, avg = job.audioSize ? job.audioSize / n : 4 * 1048576;
+    const per = Math.max(1, Math.min(40, Math.floor(3 * 1048576 / Math.max(avg, 1))));
+    const groups = []; for (let i = 0; i < n; i += per) groups.push([i, Math.min(per, n - i)]);
+    const chunks = new Array(n); let doneParts = 0, nextGroup = 0, stale = false;
+    const toBytes = b64 => { const bin = atob(b64), bytes = new Uint8Array(bin.length); for (let k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k); return bytes; };
+    const worker = async () => {
+      while (nextGroup < groups.length && !stale) {
+        const [start, count] = groups[nextGroup++];
+        const base = current.publicMode ? { s: current.publicToken } : { jobId: job.id };
+        const r = await retry(() => api('getAudio', Object.assign({ index: start, count }, base)));
+        if (current.job.id !== job.id) { stale = true; return; }  // user opened another transcript
+        (r.parts || [r.data]).forEach((p, k) => { chunks[start + k] = toBytes(p); });
+        doneParts += (r.parts || [r.data]).length;
+        const pct = Math.round(doneParts / n * 100);
+        $('#pPct').textContent = pct + '%'; $('#pBar').style.width = pct + '%';
+      }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+    if (stale || current.job.id !== job.id) return false;
+    if (chunks.some(c => !c)) throw new Error('Some audio is missing. Please try again.');
     audioUrl = URL.createObjectURL(new Blob(chunks, { type: guessMime(job) }));
     audioJob = job.id;
     aud.src = audioUrl;
@@ -737,7 +772,7 @@ function renderShare(){
 $('#shareSeg').onclick = async e => {
   const b = e.target.closest('button[data-s]'); if (!b || !current) return;
   const prev = current.job.share; current.job.share = b.dataset.s; renderShare();
-  try { const r = await api('setShare', { jobId: current.job.id, share: b.dataset.s }); current.job.shareToken = r.shareToken; renderShare(); toast('Sharing updated'); }
+  try { const r = await api('setShare', { jobId: current.job.id, share: b.dataset.s }); current.job.shareToken = r.shareToken; detailCache.delete(current.job.id); renderShare(); toast('Sharing updated'); }
   catch (err) { current.job.share = prev; renderShare(); toast(err.message); }
 };
 $('#btnCopyLink').onclick = async () => {
@@ -748,7 +783,7 @@ $('#btnCopyLink').onclick = async () => {
 $('#btnJoin').onclick = () => { history.replaceState(null, '', SITE); token ? signedIn(store.get('ghs_name') || '') : show('vAuth'); $('#tabs').classList.toggle('hidden', !token); };
 $('#dTitle').onchange = async () => {
   if (!current || !current.job.canEdit) return;
-  try { await api('renameJob', { jobId: current.job.id, title: $('#dTitle').value }); current.job.title = $('#dTitle').value; toast('Renamed'); }
+  try { await api('renameJob', { jobId: current.job.id, title: $('#dTitle').value }); current.job.title = $('#dTitle').value; detailCache.delete(current.job.id); toast('Renamed'); }
   catch (e) { toast(e.message); }
 };
 function asText(){
@@ -874,11 +909,11 @@ $('#btnPdf').onclick = () => busyBtn($('#btnPdf'), async () => {
 });
 $('#btnRedo').onclick = async () => {
   if (!current || !confirm('Transcribe this recording again? The current transcript stays until the new one is ready.\n\nUse this to add word highlighting to older transcripts.')) return;
-  try { await api('retranscribe', { jobId: current.job.id }); toast('Put back in line'); openJob(current.job.id); } catch (e) { toast(e.message); }
+  try { await api('retranscribe', { jobId: current.job.id }); detailCache.delete(current.job.id); toast('Put back in line'); openJob(current.job.id); } catch (e) { toast(e.message); }
 };
 $('#btnDel').onclick = async () => {
   if (!current || !confirm('Delete this transcript and its audio?')) return;
-  try { await api('deleteJob', { jobId: current.job.id }); toast('Deleted'); show(lastList); } catch (e) { toast(e.message); }
+  try { await api('deleteJob', { jobId: current.job.id }); detailCache.delete(current.job.id); jobsCache = jobsCache.filter(j => j.id !== current.job.id); toast('Deleted'); show(lastList); } catch (e) { toast(e.message); }
 };
 
 /* ---------------- text to audio ---------------- */
