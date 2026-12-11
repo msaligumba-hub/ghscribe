@@ -169,6 +169,7 @@
       <div class="muted small" id="dMeta"></div>
       <div id="dStatus"></div>
       <div class="row" style="margin-top:12px" id="dActions">
+        <button id="btnAudio" class="hidden">⬇ MP3</button>
         <button id="btnWord">⬇ Word</button>
         <button id="btnPdf">⬇ PDF</button>
         <button id="btnTxt">⬇ .txt</button>
@@ -198,7 +199,7 @@
           <button class="pp" id="pPlay" title="Play / pause">▶</button>
           <button id="pFwd" title="Forward 10 seconds">10 ↻</button>
           <button id="pSpeed" title="Speed">1×</button>
-          <button id="pDl" title="Download audio">⬇</button>
+          <button id="pDl" title="Download audio">⬇ Save</button>
           <span class="ptime" id="pTime">0:00 / 0:00</span>
         </div>
         <input type="range" id="pSeek" min="0" max="100" step="0.1" value="0">
@@ -567,6 +568,8 @@ function renderDetail(){
   const done = !!(result && result.segments);  // also true while a re-transcription is in line
   $('#btnCopy').disabled = $('#btnTxt').disabled = $('#btnWord').disabled = $('#btnPdf').disabled = !done;
   $('#btnRedo').classList.toggle('hidden', !job.canRedo || current.publicMode);
+  $('#btnAudio').classList.toggle('hidden', !job.audioParts);
+  $('#btnAudio').textContent = '⬇ ' + String(job.audioExt || 'audio').toUpperCase();
   if (!done) return;
 
   const s = result.summary;
@@ -653,7 +656,12 @@ async function playFrom(sec){
   try { await aud.play(); } catch (e) { toast('This audio could not play in this browser.'); }
 }
 $('#pLoad').onclick = () => playFrom(null);
-$('#pDl').onclick = () => { if (audioUrl) { const a = document.createElement('a'); a.href = audioUrl; a.download = fileBase() + '.' + (current.job.audioExt || 'mp3'); a.click(); } };
+function saveAudio(){ const a = document.createElement('a'); a.href = audioUrl; a.download = fileBase() + '.' + (current.job.audioExt || 'mp3'); a.click(); }
+$('#pDl').onclick = () => { if (audioUrl) saveAudio(); };
+$('#btnAudio').onclick = () => busyBtn($('#btnAudio'), async () => {
+  if (!(await loadAudio())) throw new Error('Could not load the audio.');
+  saveAudio();
+});
 $('#pPlay').onclick = () => aud.paused ? playFrom(null) : aud.pause();
 $('#pBack').onclick = () => { aud.currentTime = Math.max(0, aud.currentTime - 10); };
 $('#pFwd').onclick = () => { aud.currentTime = Math.min(aud.duration || 0, aud.currentTime + 10); };
