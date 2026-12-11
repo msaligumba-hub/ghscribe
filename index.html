@@ -81,6 +81,16 @@
   .tag{font-size:11px;font-weight:700;padding:1px 7px;border-radius:99px;background:var(--soft);margin-left:4px}
   .stat{display:inline-block;margin-right:18px} .stat b{font-size:22px;display:block}
   .pubbar{background:var(--soft);border-radius:var(--r);padding:12px 14px;margin-bottom:12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .player{position:sticky;top:62px;z-index:4;box-shadow:0 6px 18px rgba(0,0,0,.08)}
+  .pbtns{display:flex;align-items:center;gap:8px}
+  .pbtns button{padding:8px 10px;font-size:14px}
+  .pbtns .pp{width:48px;height:48px;border-radius:50%;background:var(--brand);color:#fff;font-size:18px;padding:0}
+  .ptime{font-variant-numeric:tabular-nums;font-size:13px;color:var(--muted);margin-left:auto;white-space:nowrap}
+  #pSeek{width:100%;margin:10px 0 2px;accent-color:var(--brand);padding:0;border:0;background:none}
+  .seg-line{cursor:pointer;border-radius:8px;padding-left:6px;padding-right:6px;transition:background .15s}
+  .seg-line:hover{background:var(--soft)}
+  .seg-line.active{background:var(--soft);box-shadow:inset 3px 0 0 var(--brand)}
+  .seg-line.active .ts{font-weight:700}
   .toast{position:fixed;left:50%;bottom:80px;transform:translateX(-50%);background:#111827;color:#fff;
     padding:10px 16px;border-radius:10px;font-size:14px;z-index:20;max-width:90vw}
 </style>
@@ -166,6 +176,22 @@
         <div class="muted small" id="shareHint"></div>
         <div class="linkrow hidden" id="linkRow"><input id="shareLink" readonly><button class="primary" id="btnCopyLink">Copy link</button></div>
       </div>
+    </div>
+    <div class="card player hidden" id="player">
+      <button class="primary" id="pLoad" style="width:100%">▶ Play audio <span id="pSize" class="small"></span></button>
+      <div id="pLoading" class="hidden"><div class="small">Loading audio… <span id="pPct">0%</span></div><div class="bar"><i id="pBar"></i></div></div>
+      <div id="pCtrls" class="hidden">
+        <div class="pbtns">
+          <button id="pBack" title="Back 10 seconds">↺ 10</button>
+          <button class="pp" id="pPlay" title="Play / pause">▶</button>
+          <button id="pFwd" title="Forward 10 seconds">10 ↻</button>
+          <button id="pSpeed" title="Speed">1×</button>
+          <span class="ptime" id="pTime">0:00 / 0:00</span>
+        </div>
+        <input type="range" id="pSeek" min="0" max="100" step="0.1" value="0">
+        <label class="small muted row" style="gap:6px;margin:0"><input type="checkbox" id="pFollow" checked style="width:auto"> Follow along in the transcript</label>
+      </div>
+      <audio id="aud" preload="auto" class="hidden"></audio>
     </div>
     <div class="card hidden" id="dSummaryCard">
       <h2>Summary</h2>
@@ -298,6 +324,7 @@ function show(id){
   if (['vList','vShared','vAdmin'].includes(id)) lastList = id;
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === id || (id==='vDetail' && b.dataset.v===lastList)));
   clearTimeout(pollTimer);
+  if (id !== 'vDetail' && typeof aud !== 'undefined') aud.pause();
   if (id === 'vList') loadJobs();
   if (id === 'vShared') loadShared();
   if (id === 'vAdmin') loadAdmin();
@@ -448,13 +475,14 @@ $('#jobs').onclick = async e => {
 /* ---------------- detail ---------------- */
 async function openJob(id, publicToken){
   show('vDetail');
+  resetPlayer();
   $('#pubBar').classList.toggle('hidden', !publicToken); $('#btnBack').classList.toggle('hidden', !!publicToken);
   $('#shareBox').classList.add('hidden');
   $('#dSummaryCard').classList.add('hidden'); $('#dTransCard').classList.add('hidden');
   $('#dTitle').value = 'Loading…'; $('#dMeta').textContent = ''; $('#dStatus').innerHTML = '';
   try {
     const r = publicToken ? await api('getPublic', { s: publicToken }) : await api('getJob', { jobId: id });
-    current = r; current.publicMode = !!publicToken; renderDetail();
+    current = r; current.publicMode = !!publicToken; current.publicToken = publicToken; renderDetail();
     if (!publicToken && ['uploading','waiting','transcribing'].includes(r.job.status)) {
       pollTimer = setTimeout(() => { if (!$('#vDetail').classList.contains('hidden') && current?.job.id === id) openJob(id); }, 15000);
     }
@@ -485,19 +513,117 @@ function renderDetail(){
   }
   $('#dTransCard').classList.remove('hidden');
   renderTranscript();
+  if (audioJob !== job.id) setupPlayer(job);
 }
 function renderTranscript(){
   const segs = (current?.result?.segments) || [];
   const q = $('#dFind').value.trim();
   const re = q ? new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi') : null;
-  const rows = segs.filter(s => !re || s.text.match(re)).map(s => {
+  const rows = segs.map((s, i) => [s, i]).filter(([s]) => !re || s.text.match(re)).map(([s, i]) => {
     let t = esc(s.text);
     if (re) t = t.replace(new RegExp(esc(q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), m => `<mark>${m}</mark>`);
-    return `<div class="seg-line"><div class="ts">${fmtTime(s.start)}</div><div>${t}</div></div>`;
+    return `<div class="seg-line${i === activeSeg ? ' active' : ''}" data-i="${i}" title="Play from here"><div class="ts">${fmtTime(s.start)}</div><div>${t}</div></div>`;
   });
   $('#dTrans').innerHTML = rows.join('') || `<div class="muted">${segs.length ? 'No matches.' : 'No speech was found in this audio.'}</div>`;
 }
 $('#dFind').oninput = renderTranscript;
+
+/* ---------------- audio player (synced with the transcript) ---------------- */
+const aud = $('#aud');
+let audioUrl = null, audioJob = null, activeSeg = -1, audioLoading = false;
+const SPEEDS = [1, 1.25, 1.5, 2, 0.75];
+function resetPlayer(){
+  aud.pause(); aud.removeAttribute('src'); aud.load();
+  if (audioUrl) URL.revokeObjectURL(audioUrl);
+  audioUrl = null; audioJob = null; activeSeg = -1; audioLoading = false;
+  $('#player').classList.add('hidden'); $('#pLoad').classList.remove('hidden');
+  $('#pLoading').classList.add('hidden'); $('#pCtrls').classList.add('hidden'); $('#pLoad').disabled = false;
+}
+function setupPlayer(job){
+  if (!job.audioParts) { $('#player').classList.add('hidden'); return; }
+  $('#player').classList.remove('hidden');
+  $('#pSize').textContent = job.audioSize ? `(${(job.audioSize / 1048576).toFixed(1)} MB)` : '';
+}
+function guessMime(job){
+  if (job.audioMime) return job.audioMime.split(';')[0];
+  return ({ mp3:'audio/mpeg', m4a:'audio/mp4', mp4:'video/mp4', wav:'audio/wav', ogg:'audio/ogg', webm:'audio/webm', aac:'audio/aac', flac:'audio/flac' })[job.audioExt] || '';
+}
+async function loadAudio(){
+  const job = current && current.job;
+  if (!job || audioLoading) return false;
+  if (audioJob === job.id && audioUrl) return true;
+  audioLoading = true;
+  $('#pLoad').classList.add('hidden'); $('#pLoading').classList.remove('hidden');
+  try {
+    const chunks = [];
+    for (let i = 0; i < job.audioParts; i++) {
+      const args = current.publicMode ? { s: current.publicToken, index:i } : { jobId: job.id, index:i };
+      const r = await retry(() => api('getAudio', args));
+      const bin = atob(r.data), bytes = new Uint8Array(bin.length);
+      for (let k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k);
+      chunks.push(bytes);
+      if (current.job.id !== job.id) return false;   // user opened another transcript
+      const pct = Math.round((i + 1) / job.audioParts * 100);
+      $('#pPct').textContent = pct + '%'; $('#pBar').style.width = pct + '%';
+    }
+    audioUrl = URL.createObjectURL(new Blob(chunks, { type: guessMime(job) }));
+    audioJob = job.id;
+    aud.src = audioUrl;
+    $('#pLoading').classList.add('hidden'); $('#pCtrls').classList.remove('hidden');
+    return true;
+  } catch (e) {
+    toast(e.message); $('#pLoading').classList.add('hidden'); $('#pLoad').classList.remove('hidden');
+    return false;
+  } finally { audioLoading = false; }
+}
+async function playFrom(sec){
+  if (!(await loadAudio())) return;
+  if (sec != null) {
+    if (aud.readyState < 1) await new Promise(ok => aud.addEventListener('loadedmetadata', ok, { once:true }));
+    aud.currentTime = sec;
+  }
+  try { await aud.play(); } catch (e) { toast('This audio could not play in this browser.'); }
+}
+$('#pLoad').onclick = () => playFrom(null);
+$('#pPlay').onclick = () => aud.paused ? playFrom(null) : aud.pause();
+$('#pBack').onclick = () => { aud.currentTime = Math.max(0, aud.currentTime - 10); };
+$('#pFwd').onclick = () => { aud.currentTime = Math.min(aud.duration || 0, aud.currentTime + 10); };
+$('#pSpeed').onclick = () => {
+  const next = SPEEDS[(SPEEDS.indexOf(aud.playbackRate) + 1) % SPEEDS.length] || 1;
+  aud.playbackRate = next; $('#pSpeed').textContent = next + '×';
+};
+let seeking = false;
+$('#pSeek').oninput = () => { seeking = true; $('#pTime').textContent = fmtTime($('#pSeek').value) + ' / ' + fmtTime(aud.duration); };
+$('#pSeek').onchange = () => { aud.currentTime = Number($('#pSeek').value); seeking = false; };
+aud.onplay = () => { $('#pPlay').textContent = '❚❚'; };
+aud.onpause = () => { $('#pPlay').textContent = '▶'; };
+aud.onloadedmetadata = () => { $('#pSeek').max = isFinite(aud.duration) ? aud.duration : (current?.job.duration || 0); };
+aud.onerror = () => { if (aud.getAttribute('src')) toast('This audio format cannot play in this browser. Try Chrome.'); };
+aud.ontimeupdate = () => {
+  const t = aud.currentTime, dur = isFinite(aud.duration) ? aud.duration : (current?.job.duration || 0);
+  if (!seeking) { $('#pSeek').value = t; $('#pTime').textContent = fmtTime(t) + ' / ' + fmtTime(dur); }
+  const segs = current?.result?.segments || [];
+  // find the line being spoken
+  let lo = 0, hi = segs.length - 1, idx = -1;
+  while (lo <= hi) { const m = (lo + hi) >> 1; if (segs[m].start <= t + 0.15) { idx = m; lo = m + 1; } else hi = m - 1; }
+  if (idx !== activeSeg) {
+    document.querySelectorAll('#dTrans .seg-line.active').forEach(el => el.classList.remove('active'));
+    activeSeg = idx;
+    const el = document.querySelector(`#dTrans .seg-line[data-i="${idx}"]`);
+    if (el) {
+      el.classList.add('active');
+      if ($('#pFollow').checked && !aud.paused) {
+        const r = el.getBoundingClientRect(), top = $('#player').getBoundingClientRect().bottom + 10;
+        if (r.top < top || r.bottom > window.innerHeight - 80) window.scrollTo({ top: window.scrollY + r.top - top - 60, behavior:'smooth' });
+      }
+    }
+  }
+};
+$('#dTrans').onclick = e => {
+  const line = e.target.closest('.seg-line'); if (!line || !current?.job.audioParts) return;
+  const seg = current.result.segments[Number(line.dataset.i)];
+  if (seg) playFrom(seg.start);
+};
 $('#btnBack').onclick = () => show(lastList);
 function renderShare(){
   const job = current.job;
