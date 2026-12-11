@@ -97,6 +97,20 @@
   .exportrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
   textarea{width:100%;min-height:220px;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit;resize:vertical}
   .voicerow{display:flex;gap:8px} .voicerow select{flex:1}
+  .seg-line[contenteditable=true]{cursor:text;background:var(--bg);outline:1px dashed var(--line)}
+  .seg-line .txt[contenteditable=true]{outline:none;flex:1}
+  .edited-dot{color:var(--amber);font-size:11px;margin-left:4px}
+  .editbar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;background:var(--soft);border-radius:10px;padding:10px;margin:10px 0}
+  .editbar input{flex:1;min-width:110px;padding:8px 10px}
+  .scrip{display:flex;gap:8px;margin:6px 0} .scrip b{white-space:nowrap;color:var(--brand)}
+  .askbox{display:flex;gap:8px} .askbox input{flex:1}
+  .answer{white-space:pre-wrap;line-height:1.6}
+  .answer a.cite{font-size:12px;font-weight:700;text-decoration:none;color:var(--brand);background:var(--soft);border-radius:6px;padding:0 5px;margin:0 1px}
+  .src{display:block;padding:10px 12px;border:1px solid var(--line);border-radius:10px;margin-top:8px;cursor:pointer}
+  .src:hover{border-color:var(--brand)} .src .n{font-weight:700;color:var(--brand)}
+  .sheet{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:30;display:flex;align-items:flex-end;justify-content:center}
+  .sheet>div{background:var(--card);width:100%;max-width:480px;border-radius:16px 16px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom))}
+  .note{background:var(--soft);border-radius:10px;padding:8px 12px;font-size:14px;margin-top:10px}
   .toast{position:fixed;left:50%;bottom:80px;transform:translateX(-50%);background:#111827;color:#fff;
     padding:10px 16px;border-radius:10px;font-size:14px;z-index:20;max-width:90vw}
 </style>
@@ -104,7 +118,7 @@
 <body>
 <header>
   <div class="logo">GH <span>Scribe</span></div>
-  <div class="who" id="who"></div>
+  <div class="who" id="who" style="cursor:pointer" title="Account settings"></div>
   <button id="btnLogout" class="hidden small">Sign out</button>
 </header>
 
@@ -134,6 +148,13 @@
 
   <!-- ========== SHARED LIBRARY ========== -->
   <section id="vShared" class="hidden">
+    <div class="card" id="askCard">
+      <h2 style="margin-bottom:6px">💬 Ask the library</h2>
+      <div class="muted small" style="margin-bottom:10px">Ask about any sermon or meeting, in English or Tagalog. For example: “What did Pastor say about forgiveness?”</div>
+      <div class="askbox"><input id="askQ" placeholder="Type your question…"><button class="primary" id="askGo">Ask</button></div>
+      <label class="small muted row" style="gap:6px;margin-top:8px"><input type="checkbox" id="askMine" style="width:auto"> Only my own recordings</label>
+      <div id="askOut"></div>
+    </div>
     <h2>Shared with everyone</h2>
     <div class="row" style="margin-bottom:12px">
       <input id="qs" placeholder="Search shared sermons and meetings…" style="flex:1">
@@ -173,7 +194,12 @@
         <button id="btnWord">⬇ Word</button>
         <button id="btnPdf">⬇ PDF</button>
         <button id="btnTxt">⬇ .txt</button>
+        <button id="btnSrt">⬇ Subtitles</button>
         <button id="btnCopy">Copy text</button>
+      </div>
+      <div class="row" style="margin-top:8px" id="dMore">
+        <button class="small hidden" id="btnTranslate">🌐 Translate</button>
+        <button class="small hidden" id="btnMakeAudio">🔊 Make audio</button>
       </div>
       <div class="row" style="margin-top:8px">
         <button class="small hidden" id="btnRedo" title="Transcribe this recording again">↻ Transcribe again</button>
@@ -208,11 +234,17 @@
       <audio id="aud" preload="auto" class="hidden"></audio>
     </div>
     <div class="card hidden" id="dSummaryCard">
-      <h2>Summary</h2>
-      <div id="dSummary"></div>
+      <div class="row" style="justify-content:space-between"><h2 style="margin:0" id="dSumH">Summary</h2>
+        <div class="row hidden" id="redoRow" style="gap:6px"><select id="redoKind" style="width:auto;padding:6px 8px;font-size:13px"><option value="sermon">Sermon notes</option><option value="meeting">Meeting notes</option><option value="general">Summary</option></select><button class="small" id="btnRedoSum">↻ Redo</button></div></div>
+      <div id="dSummary" style="margin-top:10px"></div>
     </div>
     <div class="card hidden" id="dTransCard">
-      <div class="row" style="justify-content:space-between"><h2 style="margin:0" id="dTransH">Transcript</h2></div>
+      <div class="row" style="justify-content:space-between"><h2 style="margin:0" id="dTransH">Transcript</h2><button class="small hidden" id="btnEdit">✏️ Edit text</button></div>
+      <div class="editbar hidden" id="editBar">
+        <input id="fFind" placeholder="Find (e.g. a misheard name)"><input id="fRep" placeholder="Replace with"><button class="small" id="fAll">Replace all</button>
+        <div style="flex-basis:100%;height:0"></div>
+        <span class="muted small" style="flex:1">Tap any line to fix it.</span><button class="small" id="eCancel">Cancel</button><button class="small primary" id="eSave">Save changes</button>
+      </div>
       <input id="dFind" placeholder="Search the text…" style="margin:10px 0">
       <div id="dTrans"></div>
     </div>
@@ -226,6 +258,8 @@
         <label>Title</label><input id="rTitle" placeholder="e.g. Sunday service, Staff meeting">
         <label>Language</label>
         <select id="rLang"><option value="auto">Auto-detect</option><option value="en">English</option><option value="tl">Filipino / Tagalog</option></select>
+        <label>What is it?</label>
+        <select id="rKind"><option value="sermon">⛪ Sermon (sermon notes, Bible verses, discussion questions)</option><option value="meeting">🗂 Meeting (decisions and action items)</option><option value="general">📝 Other</option></select>
         <label>Who can see it</label>
         <select id="rShare"><option value="members">👥 All members (shared library)</option><option value="public">🌐 Anyone with the link</option><option value="private">🔒 Only me</option></select>
         <label class="row" style="color:var(--ink);gap:8px;margin-top:12px">
@@ -278,7 +312,9 @@
       <label>Title</label><input id="uTitle" placeholder="Uses the file name if empty">
       <label>Language</label>
       <select id="uLang"><option value="auto">Auto-detect</option><option value="en">English</option><option value="tl">Filipino / Tagalog</option></select>
-      <label>Who can see it</label>
+      <label>What is it?</label>
+        <select id="uKind"><option value="sermon">⛪ Sermon (sermon notes, Bible verses, discussion questions)</option><option value="meeting">🗂 Meeting (decisions and action items)</option><option value="general">📝 Other</option></select>
+        <label>Who can see it</label>
         <select id="uShare"><option value="members">👥 All members (shared library)</option><option value="public">🌐 Anyone with the link</option><option value="private">🔒 Only me</option></select>
       <div class="drop" id="uDrop" style="margin-top:14px">
         <div style="font-size:30px">⬆</div>
@@ -322,6 +358,7 @@ let jobsCache = [];
 let pollTimer = null;
 let current = null;          // {job, result, publicMode}
 let myRole = store.get('ghs_role') || 'member';
+let myAi = store.get('ghs_ai') === '1', myNotify = store.get('ghs_notify') !== '0';
 const ROLE_LABEL = { admin:'Admin', editor:'Editor', member:'Member', viewer:'Viewer' };
 const ROLE_HELP = { admin:'Everything, including users and roles', editor:'Manage all transcripts', member:'Record and upload their own', viewer:'Listen and export only' };
 let lastList = 'vList';
@@ -330,7 +367,7 @@ const SHARE_LABEL = { private:'🔒 Only me', members:'👥 Members', public:'�
 const SITE = location.origin + location.pathname;
 
 function esc(s){ return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-function toast(msg){ const t=document.createElement('div'); t.className='toast'; t.textContent=msg; document.body.appendChild(t); setTimeout(()=>t.remove(),3000); }
+function toast(msg){ document.querySelectorAll('.toast').forEach(x => x.remove()); const t=document.createElement('div'); t.className='toast'; t.textContent=msg; document.body.appendChild(t); setTimeout(()=>t.remove(),3500); }
 function fmtTime(sec){ sec=Math.max(0,Math.floor(sec||0)); const h=Math.floor(sec/3600), m=Math.floor(sec%3600/60), s=sec%60;
   return (h? h+':'+String(m).padStart(2,'0') : String(m).padStart(2,'0')) + ':' + String(s).padStart(2,'0'); }
 function fmtDate(ms){ return new Date(ms).toLocaleString([], {month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'}); }
@@ -426,7 +463,7 @@ async function loadJobs(){
   try {
     const r = await api('listJobs');
     jobsCache = r.jobs; renderJobs(); cacheSet('mine', r.jobs);
-    if (jobsCache.some(j => PENDING.includes(j.status))) {
+    if (jobsCache.some(j => PENDING.includes(j.status) || j.task)) {
       clearTimeout(pollTimer); pollTimer = setTimeout(() => { if (!$('#vList').classList.contains('hidden')) loadJobs(); }, 15000);
     }
   } catch (e) { $('#jobs').innerHTML = `<div class="card err">${esc(e.message)}</div>`; }
@@ -434,6 +471,7 @@ async function loadJobs(){
 function chip(j){
   let label = STATUS[j.status] || j.status;
   if ((j.status === 'transcribing' || j.status === 'generating') && j.progress) label += ' ' + j.progress + '%';
+  if (j.status === 'done' && j.task === 'summary') return `<span class="chip transcribing">Writing notes…</span>`;
   return `<span class="chip ${esc(j.status)}">${esc(label)}</span>`;
 }
 function jobCards(list, opts = {}){
@@ -441,8 +479,8 @@ function jobCards(list, opts = {}){
     const stuck = j.canEdit && j.status === 'uploading' && j.source === 'live' && Date.now() - j.created > 3 * 60000;
     const by = opts.showOwner && j.owner ? ' · ' + esc(j.owner) : '';
     return `<div class="card job" data-id="${esc(j.id)}">
-      <div class="row" style="justify-content:space-between"><div class="t">${esc(j.title)}</div>${j.status === 'done' ? (j.canEdit ? `<span class="share-badge">${SHARE_LABEL[j.share] || ''}</span>` : '') : chip(j)}</div>
-      <div class="muted small">${fmtDate(j.created)}${j.duration ? ' · ' + fmtTime(j.duration) : ''} · ${j.source === 'live' ? '🎙 Live' : j.source === 'tts' ? '🔊 Text to audio' : '⬆ Upload'}${by}</div>
+      <div class="row" style="justify-content:space-between"><div class="t">${esc(j.title)}</div>${j.status === 'done' && !j.task ? (j.canEdit ? `<span class="share-badge">${SHARE_LABEL[j.share] || ''}</span>` : '') : chip(j)}</div>
+      <div class="muted small">${fmtDate(j.created)}${j.duration ? ' · ' + fmtTime(j.duration) : ''} · ${j.source === 'live' ? '🎙 Live' : j.source === 'tts' ? '🔊 Text to audio' : j.source === 'translate' ? '🌐 Translation' : '⬆ Upload'}${j.kind === 'sermon' ? ' · ⛪ Sermon' : j.kind === 'meeting' ? ' · 🗂 Meeting' : ''}${by}</div>
       ${j.preview ? `<div class="p">${esc(j.preview)}</div>` : ''}
       ${j.status === 'waiting' ? `<div class="muted small">Will be transcribed as soon as the transcriber computer is online.</div>` : ''}
       ${stuck ? `<button class="small" data-finish="${esc(j.id)}" style="margin-top:8px">Recording was interrupted — transcribe what was saved</button>` : ''}
@@ -568,14 +606,26 @@ async function openJob(id, publicToken){
   try {
     const r = publicToken ? await api('getPublic', { s: publicToken }) : await api('getJob', { jobId: id });
     current = r; current.publicMode = !!publicToken; current.publicToken = publicToken; renderDetail();
-    if (!publicToken && r.job.status === 'done') {
+    if (!publicToken && r.job.status === 'done' && !r.job.task) {
       detailCache.set(id, r);
       if (detailCache.size > 15) detailCache.delete(detailCache.keys().next().value);
     }
-    if (!publicToken && PENDING.includes(r.job.status)) {
+    if (!publicToken && (PENDING.includes(r.job.status) || r.job.task)) {
       pollTimer = setTimeout(() => { if (!$('#vDetail').classList.contains('hidden') && current?.job.id === id) openJob(id); }, 15000);
     }
   } catch (e) { $('#dTitle').value = ''; $('#dStatus').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
+// The notes, in display order, for any kind (sermon, meeting or general)
+function summarySections(s){
+  if (!s) return [];
+  const out = [];
+  if (s.summary) out.push({ title: s.kind === 'sermon' ? 'Overview' : 'Summary', text: s.summary });
+  const L = (k, title, mark) => { if (Array.isArray(s[k]) && s[k].length) out.push({ title, mark, items: s[k] }); };
+  L('main_points', 'Main points', '•'); L('key_points', 'Key points', '•');
+  if (Array.isArray(s.scriptures) && s.scriptures.length) out.push({ title: 'Bible verses', mark: '📖',
+    items: s.scriptures.map(x => typeof x === 'string' ? x : (x.ref + (x.note ? ' — ' + x.note : ''))), scrip: s.scriptures });
+  L('decisions', 'Decisions', '✓'); L('discussion_questions', 'Discussion questions', '?'); L('action_items', 'Action items', '☐');
+  return out;
 }
 function renderDetail(){
   const { job, result } = current;
@@ -594,18 +644,37 @@ function renderDetail(){
   $('#btnCopy').disabled = $('#btnTxt').disabled = $('#btnWord').disabled = $('#btnPdf').disabled = !done;
   $('#btnRedo').classList.toggle('hidden', !job.canRedo || current.publicMode);
   $('#btnAudio').classList.toggle('hidden', !job.audioParts);
+  $('#btnSrt').disabled = !done;
+  const canMake = !current.publicMode && myRole !== 'viewer';
+  $('#btnTranslate').classList.toggle('hidden', !(done && myAi && canMake));
+  $('#btnMakeAudio').classList.toggle('hidden', !(done && canMake));
+  $('#btnEdit').classList.toggle('hidden', !(done && job.canEdit && !current.publicMode));
+  const note = job.parentId ? `<div class="note">🌐 Translated from <a href="#" id="toParent">${esc(job.parentTitle || 'the original')}</a>. The audio is the original recording.</div>` : '';
+  if (note) { $('#dStatus').insertAdjacentHTML('beforeend', note); $('#toParent').onclick = e => { e.preventDefault(); openJob(job.parentId); }; }
   $('#btnAudio').textContent = '⬇ ' + String(job.audioExt || 'audio').toUpperCase();
   if (!done) return;
 
-  const s = result.summary;
-  if (s && (s.summary || (s.key_points||[]).length || (s.action_items||[]).length)) {
-    let h = s.summary ? `<p style="margin-top:0">${esc(s.summary)}</p>` : '';
-    if ((s.key_points||[]).length) h += `<h3>Key points</h3><ul class="clean">${s.key_points.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
-    if ((s.action_items||[]).length) h += `<h3>Action items</h3><ul class="clean">${s.action_items.map(x => `<li>☐ ${esc(x)}</li>`).join('')}</ul>`;
-    $('#dSummary').innerHTML = h; $('#dSummaryCard').classList.remove('hidden');
+  const s = result.summary, secs = summarySections(s);
+  const canAi = myAi && job.canEdit && !current.publicMode && job.source !== 'tts';
+  $('#redoRow').classList.toggle('hidden', !canAi);
+  $('#redoKind').value = (s && s.kind) || job.kind || 'sermon';
+  $('#dSumH').textContent = s && s.kind === 'sermon' ? 'Sermon notes' : s && s.kind === 'meeting' ? 'Meeting notes' : 'Summary';
+  if (job.task === 'summary') {
+    $('#dSummary').innerHTML = '<div class="muted">✍️ Writing the notes… this takes about a minute.</div>';
+    $('#dSummaryCard').classList.remove('hidden');
+  } else if (secs.length) {
+    $('#dSummary').innerHTML = secs.map((x, i) => (i || x.items ? `<h3${i ? '' : ' style="margin-top:0"'}>${esc(x.title)}</h3>` : '') +
+      (x.text ? `<p style="margin-top:${i ? 4 : 0}px">${esc(x.text)}</p>` :
+       x.scrip ? x.scrip.map(v => typeof v === 'string' ? `<div class="scrip">📖 ${esc(v)}</div>` : `<div class="scrip"><b>${esc(v.ref)}</b><span>${esc(v.note || '')}</span></div>`).join('') :
+       `<ul class="clean">${x.items.map(it => `<li>${x.mark === '☐' ? '☐ ' : ''}${esc(it)}</li>`).join('')}</ul>`)).join('');
+    $('#dSummaryCard').classList.remove('hidden');
+  } else if (canAi) {
+    $('#dSummary').innerHTML = '<div class="muted small">No notes yet. Pick a type and tap ↻ Redo to write them.</div>';
+    $('#dSummaryCard').classList.remove('hidden');
   }
   $('#dTransCard').classList.remove('hidden');
-  $('#dTransH').textContent = job.source === 'tts' ? 'Text' : 'Transcript';
+  $('#dTransH').textContent = job.source === 'tts' ? 'Text' : job.source === 'translate' ? 'Translation' : 'Transcript';
+  if (editing && editing.id !== job.id) stopEditing();
   renderTranscript();
   if (audioJob !== job.id) setupPlayer(job);
 }
@@ -618,7 +687,8 @@ function renderTranscript(){
     if (re) t = esc(s.text).replace(new RegExp(esc(q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), m => `<mark>${m}</mark>`);
     else if (s.words && s.words.length) t = s.words.map(w => `<span class="w">${esc(w[2])}</span>`).join(' ');
     else t = esc(s.text);
-    return `<div class="seg-line${i === activeSeg ? ' active' : ''}" data-i="${i}" title="Play from here"><div class="ts">${fmtTime(s.start)}</div><div>${t}</div></div>`;
+    if (editing) return `<div class="seg-line" data-i="${i}"><div class="ts">${fmtTime(s.start)}</div><div class="txt" contenteditable="true" spellcheck="true">${esc(editing.texts[i])}</div></div>`;
+    return `<div class="seg-line${i === activeSeg ? ' active' : ''}" data-i="${i}" title="Play from here"><div class="ts">${fmtTime(s.start)}${s.edited ? '<span class="edited-dot" title="Edited">●</span>' : ''}</div><div>${t}</div></div>`;
   });
   $('#dTrans').innerHTML = rows.join('') || `<div class="muted">${segs.length ? 'No matches.' : 'No speech was found in this audio.'}</div>`;
 }
@@ -750,6 +820,7 @@ aud.ontimeupdate = () => { if (aud.paused) updateSync(); };
 aud.addEventListener('play', () => { cancelAnimationFrame(rafId); rafId = requestAnimationFrame(syncLoop); });
 aud.addEventListener('seeked', updateSync);
 $('#dTrans').onclick = e => {
+  if (editing) return;
   const line = e.target.closest('.seg-line'); if (!line || !current?.job.audioParts) return;
   const seg = current.result.segments[Number(line.dataset.i)];
   if (seg) playFrom(seg.start);
@@ -789,9 +860,9 @@ $('#dTitle').onchange = async () => {
 function asText(){
   const { job, result } = current; const s = result.summary || {};
   let out = job.title + '\n' + fmtDate(job.created) + (job.duration ? '  (' + fmtTime(job.duration) + ')' : '') + '\n\n';
-  if (s.summary) out += 'SUMMARY\n' + s.summary + '\n\n';
-  if ((s.key_points||[]).length) out += 'KEY POINTS\n' + s.key_points.map(x => '- ' + x).join('\n') + '\n\n';
-  if ((s.action_items||[]).length) out += 'ACTION ITEMS\n' + s.action_items.map(x => '[ ] ' + x).join('\n') + '\n\n';
+  summarySections(result.summary).forEach(x => {
+    out += x.title.toUpperCase() + '\n' + (x.text || x.items.map(it => (x.mark === '☐' ? '[ ] ' : '- ') + it).join('\n')) + '\n\n';
+  });
   out += 'TRANSCRIPT\n' + (result.segments||[]).map(x => '[' + fmtTime(x.start) + '] ' + x.text).join('\n');
   return out;
 }
@@ -842,18 +913,12 @@ $('#btnWord').onclick = () => busyBtn($('#btnWord'), async () => {
     new Paragraph({ heading: HeadingLevel.TITLE, children: [new TextRun(current.job.title)] }),
     new Paragraph({ spacing: { after: 240 }, children: [new TextRun({ text: metaLine(), color: '6B7280', size: 20 })] }),
   ];
-  if (s.summary) {
-    kids.push(new Paragraph({ heading: HeadingLevel.HEADING_1, text: 'Summary' }), new Paragraph({ spacing: { after: 160 }, text: s.summary }));
-  }
-  if ((s.key_points || []).length) {
-    kids.push(new Paragraph({ heading: HeadingLevel.HEADING_2, text: 'Key points' }));
-    s.key_points.forEach(x => kids.push(new Paragraph({ text: x, bullet: { level: 0 } })));
-  }
-  if ((s.action_items || []).length) {
-    kids.push(new Paragraph({ heading: HeadingLevel.HEADING_2, text: 'Action items' }));
-    s.action_items.forEach(x => kids.push(new Paragraph({ text: '☐ ' + x, bullet: { level: 0 } })));
-  }
-  kids.push(new Paragraph({ heading: HeadingLevel.HEADING_1, text: 'Transcript' }));
+  summarySections(s).forEach((x, i) => {
+    kids.push(new Paragraph({ heading: i ? HeadingLevel.HEADING_2 : HeadingLevel.HEADING_1, text: x.title }));
+    if (x.text) kids.push(new Paragraph({ spacing: { after: 160 }, text: x.text }));
+    else x.items.forEach(it => kids.push(new Paragraph({ text: (x.mark === '☐' ? '☐ ' : '') + it, bullet: { level: 0 } })));
+  });
+  kids.push(new Paragraph({ heading: HeadingLevel.HEADING_1, text: $('#dTransH').textContent }));
   paragraphs().forEach(p => kids.push(new Paragraph({ spacing: { after: 160 }, children: [
     new TextRun({ text: '[' + fmtTime(p.start) + ']  ', color: '4F46E5', bold: true, size: 20 }),
     new TextRun(p.text),
@@ -881,7 +946,7 @@ $('#btnPdf').onclick = () => busyBtn($('#btnPdf'), async () => {
   const s = current.result.summary || {};
   text(current.job.title, { size: 20, bold: true, gap: 2 });
   text(metaLine(), { size: 9, color: [107, 114, 128], gap: 14 });
-  if (s.summary) { text('Summary', { size: 14, bold: true, color: [79, 70, 229] }); text(s.summary, { gap: 10 }); }
+  const secs = summarySections(s);
   const list = (title, items, mark) => {
     if (!items || !items.length) return;
     text(title, { size: 12, bold: true });
@@ -892,8 +957,11 @@ $('#btnPdf').onclick = () => busyBtn($('#btnPdf'), async () => {
     });
     y += 8;
   };
-  list('Key points', s.key_points, '•'); list('Action items', s.action_items, '[ ]');
-  need(40); text('Transcript', { size: 14, bold: true, color: [79, 70, 229], gap: 6 });
+  secs.forEach((x, i) => {
+    if (x.text) { text(x.title, { size: 14, bold: true, color: [79, 70, 229] }); text(x.text, { gap: 10 }); }
+    else list(x.title, x.items, x.mark === '☐' ? '[ ]' : x.mark === '?' ? '?' : x.mark === '✓' ? '>' : '•');
+  });
+  need(40); text($('#dTransH').textContent, { size: 14, bold: true, color: [79, 70, 229], gap: 6 });
   paragraphs().forEach(p => {
     need(30);
     pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9); pdf.setTextColor(79, 70, 229); pdf.text(fmtTime(p.start), M, y + 10);
@@ -911,6 +979,138 @@ $('#btnRedo').onclick = async () => {
   if (!current || !confirm('Transcribe this recording again? The current transcript stays until the new one is ready.\n\nUse this to add word highlighting to older transcripts.')) return;
   try { await api('retranscribe', { jobId: current.job.id }); detailCache.delete(current.job.id); toast('Put back in line'); openJob(current.job.id); } catch (e) { toast(e.message); }
 };
+/* ---------------- subtitles (.srt) ---------------- */
+function srtTime(t){ t = Math.max(0, t); const ms = Math.round(t * 1000); const h = Math.floor(ms / 3600000), m = Math.floor(ms % 3600000 / 60000), sec = Math.floor(ms % 60000 / 1000);
+  return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + ':' + String(sec).padStart(2, '0') + ',' + String(ms % 1000).padStart(3, '0'); }
+function wrap2(t){ if (t.length <= 42) return t; let cut = t.lastIndexOf(' ', Math.ceil(t.length / 2) + 6); if (cut < 10) cut = t.indexOf(' ', Math.floor(t.length / 2)); return cut > 0 ? t.slice(0, cut) + '\n' + t.slice(cut + 1) : t; }
+function buildSrt(){
+  const cues = [];
+  for (const sg of current.result.segments || []) {
+    const words = sg.words && sg.words.length ? sg.words : null;
+    if (words) {  // use word timing: short, well-timed captions
+      let cur = null;
+      words.forEach((w, k) => {
+        const txt = w[2];
+        if (!cur || (cur.text + ' ' + txt).length > 80 || w[1] - cur.start > 6 || /[.!?]$/.test(cur.text)) { cur = { start: w[0], end: w[1], text: txt }; cues.push(cur); }
+        else { cur.text += ' ' + txt; cur.end = w[1]; }
+      });
+    } else {  // no word timing: split the line evenly
+      const ws = sg.text.split(' '), n = Math.max(1, Math.ceil(sg.text.length / 80)), per = Math.ceil(ws.length / n), dur = (sg.end - sg.start) / n;
+      for (let k = 0; k < n; k++) { const t = ws.slice(k * per, (k + 1) * per).join(' '); if (t) cues.push({ start: sg.start + k * dur, end: sg.start + (k + 1) * dur, text: t }); }
+    }
+  }
+  return cues.map((c, i) => `${i + 1}\n${srtTime(c.start)} --> ${srtTime(Math.max(c.end, c.start + 0.8))}\n${wrap2(c.text)}\n`).join('\n');
+}
+$('#btnSrt').onclick = () => { saveBlob(new Blob([buildSrt()], { type: 'application/x-subrip' }), fileBase() + '.srt'); toast('Subtitles saved. Upload this .srt file with your YouTube or Facebook video.'); };
+
+/* ---------------- edit the transcript ---------------- */
+let editing = null;
+function startEditing(){
+  editing = { id: current.job.id, texts: current.result.segments.map(s => s.text) };
+  aud.pause(); $('#dFind').value = ''; $('#dFind').classList.add('hidden');
+  $('#editBar').classList.remove('hidden'); $('#btnEdit').classList.add('hidden');
+  renderTranscript();
+}
+function collectEdits(){
+  document.querySelectorAll('#dTrans .seg-line .txt').forEach(el => { editing.texts[Number(el.parentElement.dataset.i)] = el.innerText.replace(/\s+/g, ' ').trim(); });
+}
+function stopEditing(){
+  editing = null; $('#editBar').classList.add('hidden'); $('#dFind').classList.remove('hidden');
+  if (current && current.job.canEdit) $('#btnEdit').classList.remove('hidden');
+  renderTranscript();
+}
+$('#btnEdit').onclick = startEditing;
+$('#eCancel').onclick = () => { if (confirm('Discard your changes?')) stopEditing(); };
+$('#fAll').onclick = () => {
+  const f = $('#fFind').value; if (!f) return;
+  collectEdits();
+  const re = new RegExp(f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'); let n = 0;
+  editing.texts = editing.texts.map(t => t.replace(re, () => { n++; return $('#fRep').value; }));
+  renderTranscript(); toast(n ? `Replaced ${n} time${n === 1 ? '' : 's'}. Tap Save to keep it.` : 'Not found');
+};
+$('#eSave').onclick = () => busyBtn($('#eSave'), async () => {
+  collectEdits();
+  const edits = editing.texts.map((t, i) => ({ i, text: t })).filter(e => e.text !== current.result.segments[e.i].text);
+  if (!edits.length) { stopEditing(); return; }
+  const r = await api('saveEdits', { jobId: current.job.id, edits });
+  current.result = r.result; detailCache.delete(current.job.id);
+  stopEditing(); toast(`Saved ${edits.length} change${edits.length === 1 ? '' : 's'}`);
+});
+
+/* ---------------- AI: redo notes, translate, make audio ---------------- */
+$('#btnRedoSum').onclick = () => busyBtn($('#btnRedoSum'), async () => {
+  $('#dSummary').innerHTML = '<div class="muted">✍️ Writing the notes… this takes about a minute.</div>';
+  const r = await api('redoSummary', { jobId: current.job.id, kind: $('#redoKind').value });
+  current.result.summary = r.summary; detailCache.delete(current.job.id); renderDetail(); toast('Notes updated');
+});
+$('#btnTranslate').onclick = async () => {
+  const to = current.job.language === 'en' ? 'tl' : current.job.language === 'tl' ? 'en' : null;
+  let target = to;
+  if (!target) { const a = prompt('Translate into which language? Type E for English or F for Filipino', 'F'); if (!a) return; target = /^e/i.test(a) ? 'en' : 'tl'; }
+  else if (!confirm(`Translate “${current.job.title}” into ${target === 'en' ? 'English' : 'Filipino'}?`)) return;
+  busyBtn($('#btnTranslate'), async () => {
+    const r = await api('translate', { jobId: current.job.id, target });
+    toast(r.status === 'done' ? 'Translation ready' : 'Translating in the background…'); openJob(r.jobId);
+  });
+};
+$('#btnMakeAudio').onclick = () => {
+  const text = paragraphs().map(p => p.text).join('\n\n');
+  show('vUpload'); $('#segTts').click();
+  $('#tTitle').value = current.job.title; $('#tText').value = text;
+  $('#tLang').value = current.job.language === 'tl' ? 'fil' : 'en'; loadVoices(); updateCount();
+  toast('Choose a voice, then tap Make audio');
+};
+
+/* ---------------- Ask the library ---------------- */
+async function askLibrary(){
+  const q = $('#askQ').value.trim(); if (!q) return;
+  $('#askOut').innerHTML = '<div class="muted" style="margin-top:12px">Looking through the recordings…</div>';
+  $('#askGo').disabled = true;
+  try {
+    const r = await api('ask', { question: q, scope: $('#askMine').checked ? 'mine' : 'all' });
+    if (!r.sources.length) { $('#askOut').innerHTML = '<div class="muted" style="margin-top:12px">Nothing found about that yet. Try other words.</div>'; return; }
+    const ans = r.answer ? `<div class="answer" style="margin-top:12px">${esc(r.answer).replace(/\[(\d+)\]/g, (m, n) => `<a href="#" class="cite" data-n="${n}">${n}</a>`)}</div>` : '';
+    $('#askOut').innerHTML = ans + `<h3>${r.answer ? 'Sources' : 'Best matches'}</h3>` + r.sources.map(x =>
+      `<div class="src" data-n="${x.n}"><span class="n">${x.n}</span> <b>${esc(x.title)}</b> <span class="muted small">· ${fmtDate(x.created)} · at ${fmtTime(x.start)}</span>
+       <div class="muted small" style="margin-top:4px">${esc(x.snippet)}…</div></div>`).join('');
+    askSources = r.sources;
+  } catch (e) { $('#askOut').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+  finally { $('#askGo').disabled = false; }
+}
+let askSources = [];
+$('#askGo').onclick = askLibrary;
+$('#askQ').addEventListener('keydown', e => { if (e.key === 'Enter') askLibrary(); });
+$('#askOut').onclick = e => {
+  const el = e.target.closest('[data-n]'); if (!el) return; e.preventDefault();
+  const src = askSources.find(x => String(x.n) === el.dataset.n); if (src) openJobAt(src.jobId, src.start);
+};
+async function openJobAt(id, start){
+  await openJob(id);
+  const segs = current?.result?.segments || [];
+  let i = segs.findIndex(sg => sg.start >= start - 0.5); if (i < 0) i = segs.length - 1;
+  const el = document.querySelector(`#dTrans .seg-line[data-i="${i}"]`);
+  if (el) { el.classList.add('active'); activeSeg = i; el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+  toast('Tap the line to play from there');
+}
+
+/* ---------------- account (email setting) ---------------- */
+$('#who').onclick = () => {
+  if (!token) return;
+  const d = document.createElement('div'); d.className = 'sheet';
+  d.innerHTML = `<div><h2>${esc(store.get('ghs_name') || 'Account')}</h2>
+    <label class="row" style="gap:10px;color:var(--ink);font-size:15px"><input type="checkbox" id="nOn" style="width:auto" ${myNotify ? 'checked' : ''}> Email me when my recordings, audio and translations are ready</label>
+    <div class="row" style="margin-top:18px;justify-content:space-between"><button class="danger" id="nOut">Sign out</button><button class="primary" id="nClose">Done</button></div></div>`;
+  document.body.appendChild(d);
+  d.onclick = e => { if (e.target === d) d.remove(); };
+  d.querySelector('#nClose').onclick = () => d.remove();
+  d.querySelector('#nOut').onclick = () => { d.remove(); $('#btnLogout').click(); };
+  d.querySelector('#nOn').onchange = async e => {
+    const on = e.target.checked;
+    try { await api('setNotify', { on }); myNotify = on; store.set('ghs_notify', on ? '1' : '0'); toast(on ? 'Emails on' : 'Emails off'); }
+    catch (err) { e.target.checked = !on; toast(err.message); }
+  };
+};
+
 $('#btnDel').onclick = async () => {
   if (!current || !confirm('Delete this transcript and its audio?')) return;
   try { await api('deleteJob', { jobId: current.job.id }); detailCache.delete(current.job.id); jobsCache = jobsCache.filter(j => j.id !== current.job.id); toast('Deleted'); show(lastList); } catch (e) { toast(e.message); }
@@ -1028,7 +1228,7 @@ async function uploadFile(file){
     const ext = (file.name.split('.').pop() || 'bin').toLowerCase().slice(0,5);
     const title = $('#uTitle').value.trim() || file.name.replace(/\.[^.]+$/, '');
     prog('Starting…', 0);
-    const { jobId } = await retry(() => api('createJob', { title, source:'upload', mime:file.type, ext, language:$('#uLang').value, share:$('#uShare').value }));
+    const { jobId } = await retry(() => api('createJob', { title, source:'upload', mime:file.type, ext, language:$('#uLang').value, share:$('#uShare').value, kind:$('#uKind').value }));
     for (let i = 0; i < parts; i++) {
       const data = await blobToBase64(file.slice(i * PART_SIZE, (i + 1) * PART_SIZE));
       await retry(() => api('uploadPart', { jobId, index:i, data }));
@@ -1076,7 +1276,7 @@ async function startRec(){
   const ext = type.includes('mp4') ? 'm4a' : type.includes('ogg') ? 'ogg' : 'webm';
   const title = $('#rTitle').value.trim() || 'Recording ' + new Date().toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
   let jobId;
-  try { ({ jobId } = await retry(() => api('createJob', { title, source:'live', mime:type, ext, language:$('#rLang').value, share:$('#rShare').value }))); }
+  try { ({ jobId } = await retry(() => api('createJob', { title, source:'live', mime:type, ext, language:$('#rLang').value, share:$('#rShare').value, kind:$('#rKind').value }))); }
   catch (e) { stream.getTracks().forEach(t => t.stop()); return toast(e.message); }
 
   busy = true;
@@ -1175,7 +1375,13 @@ window.addEventListener('beforeunload', e => { if (busy) { e.preventDefault(); e
   if (pub) { $('#tabs').classList.add('hidden'); return openJob(null, pub); }
   if (!token) return show('vAuth');
   signedIn(store.get('ghs_name') || '');
-  try { const me = await api('me'); $('#who').textContent = me.name; store.set('ghs_name', me.name); setRole(me.role); } catch (e) {}
+  const deep = new URLSearchParams(location.search).get('j');
+  if (deep) { history.replaceState(null, '', SITE); openJob(deep); }
+  try {
+    const me = await api('me'); $('#who').textContent = me.name; store.set('ghs_name', me.name); setRole(me.role);
+    myAi = !!me.ai; myNotify = !!me.notify; store.set('ghs_ai', myAi ? '1' : '0'); store.set('ghs_notify', myNotify ? '1' : '0');
+    if (current && !$('#vDetail').classList.contains('hidden') && current.result) renderDetail();
+  } catch (e) {}
 })();
 </script>
 </body>
