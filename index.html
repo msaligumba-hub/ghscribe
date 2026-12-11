@@ -176,11 +176,47 @@ nav#tabs .recbig{width:58px;height:58px;min-width:58px;border-radius:50%;backgro
 .dgrid{display:block}
 @media (max-width:1023px){
   #vDetail:not(.t-trans) [data-p=trans],#vDetail:not(.t-notes) [data-p=notes],
-  #vDetail:not(.t-mine) [data-p=mine],#vDetail:not(.t-more) [data-p=more]{display:none}
+  #vDetail:not(.t-mine) [data-p=mine],#vDetail:not(.t-ask) [data-p=ask],#vDetail:not(.t-more) [data-p=more],[data-p=verses]{display:none}
+  .askform{bottom:calc(84px + env(safe-area-inset-bottom))}
   #vDetail.typing .studio .prow2,#vDetail.typing .studio .st-meta,#vDetail.typing .studio .kicker{display:none}
   #vDetail.typing .studio{padding-top:12px;padding-bottom:10px}
   #pad{min-height:42vh}
 }
+/* side tabs (laptop) */
+.stabs{display:flex;gap:4px;padding:14px 16px 0;position:sticky;top:0;z-index:2;background:var(--panel)}
+.stabs button{flex:1;padding:8px 4px;border-radius:9px;font-size:13px;color:var(--muted);white-space:nowrap}
+.stabs button.on{background:var(--card);color:var(--ink);font-weight:600;box-shadow:0 0 0 1px var(--line)}
+@media (min-width:1024px){
+  .dside:not(.s-notes) [data-p=notes],.dside:not(.s-mine) [data-p=mine],.dside:not(.s-ask) [data-p=ask],
+  .dside:not(.s-verses) [data-p=verses],.dside:not(.s-more) [data-p=more]{display:none}
+  .dside{display:flex;flex-direction:column}
+  .dside.s-ask .dpanel[data-p=ask]{flex:1;display:flex;flex-direction:column;border-bottom:0}
+  .dside.s-ask .askform{margin-top:auto}
+}
+/* ask about this recording */
+.chat{display:flex;flex-direction:column;gap:14px;margin-top:6px}
+.chat .q{align-self:flex-end;max-width:88%;background:var(--card);border:1px solid var(--line);border-radius:14px 14px 4px 14px;padding:8px 12px;font-size:14.5px}
+.chat .a{font-family:var(--read);font-size:16px;line-height:1.6}
+.chat .a.err{color:var(--danger);font-family:var(--sans);font-size:14px}
+.tlink{font-family:var(--mono);font-size:11.5px;color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent);border-radius:6px;padding:1px 6px;margin:0 1px;cursor:pointer;white-space:nowrap}
+.tlink:hover{background:color-mix(in srgb,var(--accent) 22%,transparent)}
+.sugg{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.sugg button{text-align:left;padding:9px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);font-size:13.5px;color:var(--ink)}
+.sugg button:hover{border-color:var(--accent)}
+.askform{position:sticky;bottom:0;display:flex;gap:8px;align-items:center;padding:12px 0 4px;background:var(--bg);margin-top:16px}
+@media (min-width:1024px){ .askform{background:var(--panel);padding:14px 0 6px} }
+.askform input{flex:1;border-radius:12px;padding:11px 14px;background:var(--card)}
+.askform .go{width:42px;height:42px;border-radius:12px;background:var(--btn);color:var(--btn-ink);display:grid;place-items:center;flex:none}
+.typingdots{display:inline-flex;gap:4px}.typingdots i{width:6px;height:6px;border-radius:50%;background:var(--muted);animation:td 1s infinite}
+.typingdots i:nth-child(2){animation-delay:.15s}.typingdots i:nth-child(3){animation-delay:.3s}
+@keyframes td{50%{opacity:.25}}
+/* verses */
+.verse{padding:12px 0;border-top:1px solid var(--line)}
+.verse:first-of-type{border-top:0}
+.verse .ref{font-family:var(--serif);font-weight:600;font-size:16px;color:var(--accent)}
+.verse .vn{color:var(--muted);font-size:14px;margin-top:2px}
+.verse .at{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;align-items:center}
+
 /* my notepad */
 .padcard h3{margin:0}
 #pad{display:block;width:100%;min-height:220px;max-height:60vh;margin-top:10px;font-family:var(--read);font-size:16.5px;line-height:1.6;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;resize:vertical}
@@ -195,7 +231,7 @@ nav#tabs .recbig{width:58px;height:58px;min-width:58px;border-radius:50%;backgro
 .noted{display:inline-flex;color:var(--accent)}
 @media (min-width:1024px){
   .dgrid{display:grid;grid-template-columns:minmax(0,1fr) 360px;align-items:start}
-  .dside{position:sticky;top:0;max-height:100vh;overflow:auto;background:var(--panel);border-left:1px solid var(--line);min-height:calc(100vh - 170px)}
+  .dside{position:sticky;top:var(--stH,0px);max-height:calc(100vh - var(--stH,0px));overflow:auto;background:var(--panel);border-left:1px solid var(--line);min-height:calc(100vh - var(--stH,0px))}
   [data-p=trans]{padding:8px 44px 40px}
 }
 .dpanel{padding:18px 4px}
@@ -393,7 +429,7 @@ table.users th{color:var(--muted);font-weight:500;font-size:12px}
             </div>
           </div>
         </div>
-        <div class="dtabs phone-only" id="dTabs"><button data-t="trans" class="on">Transcript</button><button data-t="notes">Notes</button><button data-t="mine">My notes</button><button data-t="more">Share &amp; export</button></div>
+        <div class="dtabs phone-only" id="dTabs"><button data-t="trans" class="on">Transcript</button><button data-t="notes">Notes</button><button data-t="mine">My notes</button><button data-t="ask">Ask</button><button data-t="more">Share &amp; export</button></div>
         <div class="dgrid">
           <div data-p="trans" id="dTransCard">
             <div class="transhead"><h3 id="dTransH" style="margin:0">Transcript</h3><span class="spacer"></span><button class="btn sm hidden" id="btnEdit">Edit text</button></div>
@@ -405,7 +441,8 @@ table.users th{color:var(--muted);font-weight:500;font-size:12px}
             <label class="search" style="margin:6px 0 8px"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="dFind" placeholder="Search the text…" aria-label="Search the text"></label>
             <div id="dTrans"></div>
           </div>
-          <aside class="dside">
+          <aside class="dside s-notes" id="dSide">
+            <div class="stabs desk-only" id="sideTabs"><button data-s="notes">Notes</button><button data-s="mine">My notes</button><button data-s="ask">Ask</button><button data-s="verses">Verses</button><button data-s="more">Share</button></div>
             <div class="dpanel padcard hidden" data-p="mine" id="padCard">
               <div class="row" style="flex-wrap:nowrap"><h3>My notepad</h3><span class="padstate" id="padState"></span><span class="spacer"></span>
                 <button class="btn sm" id="padTime" title="Add the current time (Alt+T)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>+ Time</button></div>
@@ -420,6 +457,18 @@ table.users th{color:var(--muted);font-weight:500;font-size:12px}
               <div class="row"><h3 style="margin:0" id="dSumH">Notes</h3><span class="spacer"></span>
                 <span class="row hidden" id="redoRow" style="gap:6px"><select id="redoKind" style="width:auto;padding:6px 8px;font-size:13px" aria-label="Notes style"><option value="sermon">Sermon notes</option><option value="meeting">Meeting notes</option><option value="general">Summary</option></select><button class="btn sm" id="btnRedoSum">↻ Redo</button></span></div>
               <div id="dSummary"></div>
+            </div>
+            <div class="dpanel" data-p="verses" id="versesCard">
+              <h3 style="margin:0">Bible verses</h3>
+              <div class="tiny muted" style="margin-top:4px">Tap a time to hear where it was read or mentioned.</div>
+              <div id="versesList" style="margin-top:8px"></div>
+            </div>
+            <div class="dpanel" data-p="ask" id="askCard">
+              <h3 style="margin:0">Ask about this <span id="askWhat">recording</span></h3>
+              <div class="tiny muted" style="margin-top:4px">Answers come only from this recording, with the times so you can listen again.</div>
+              <div class="chat" id="chat"></div>
+              <div class="sugg" id="sugg"></div>
+              <form class="askform" id="askForm"><input id="askOne" placeholder="Ask about this sermon…" aria-label="Your question" autocomplete="off"><button class="go" aria-label="Ask"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></form>
             </div>
             <div class="dpanel" data-p="more">
               <h4 class="kicker" style="margin:0 0 4px">Download</h4>
@@ -972,7 +1021,7 @@ async function refreshMe(){
 
 /* ---------------- detail ---------------- */
 const detailCache = new Map();   // transcripts opened this visit open instantly next time
-function setDTab(t){ $('#vDetail').classList.remove('t-trans','t-notes','t-mine','t-more'); $('#vDetail').classList.add('t-' + t); $$('#dTabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t)); }
+function setDTab(t){ $('#vDetail').classList.remove('t-trans','t-notes','t-mine','t-ask','t-more'); $('#vDetail').classList.add('t-' + t); $$('#dTabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t)); }
 $('#dTabs').onclick = e => { const b = e.target.closest('[data-t]'); if (b) setDTab(b.dataset.t); };
 async function openJob(id, publicToken){
   await flushPad();
@@ -1048,7 +1097,7 @@ function renderDetail(){
   $('#btnTranslate').classList.toggle('hidden', !(done && myAi && canMake));
   $('#btnMakeAudio').classList.toggle('hidden', !(done && canMake));
   $('#btnEdit').classList.toggle('hidden', !(done && job.canEdit && !current.publicMode));
-  if (!done) { $('#dTransCard').classList.add('hidden'); return; }
+  if (!done) { $('#dTransCard').classList.add('hidden'); $('#dSummaryCard').classList.add('hidden'); sideTabs(); return; }
 
   const s = result.summary, secs = summarySections(s);
   const canAi = myAi && job.canEdit && !current.publicMode && job.source !== 'tts';
@@ -1069,8 +1118,9 @@ function renderDetail(){
   else card.classList.add('hidden');
   $('#dTransCard').classList.remove('hidden');
   $('#dTransH').textContent = job.source === 'tts' ? 'Text' : job.source === 'translate' ? 'Translation' : 'Transcript';
+  renderVerses(); renderAsk();
   if (editing && editing.id !== job.id) stopEditing();
-  renderTranscript();
+  renderTranscript(); sideTabs();
   if (audioJob !== job.id) setupPlayer(job);
 }
 function renderTranscript(){
@@ -1096,6 +1146,114 @@ $('#dTitle').onchange = async () => {
   try { await api('renameJob', { jobId: current.job.id, title }); current.job.title = title; detailCache.delete(current.job.id); toast('Renamed'); loadJobs(); }
   catch (e) { toast(e.message); }
 };
+
+/* ---------------- side tabs: Notes · My notes · Ask · Verses · Share ---------------- */
+let sideTab = 'notes', sideFor = null;
+function sideAvail(){
+  const c = current, done = !!(c && c.result && c.result.segments);
+  return {
+    notes: !$('#dSummaryCard').classList.contains('hidden'),
+    mine: !$('#padCard').classList.contains('hidden'),
+    ask: done && myAi && !c.publicMode && !!token,
+    verses: done && scriptures().length > 0,
+    more: true,
+  };
+}
+function sideTabs(){
+  const av = sideAvail();
+  $$('#sideTabs button').forEach(b => b.classList.toggle('hidden', !av[b.dataset.s]));
+  $$('#dTabs [data-t=ask]').forEach(b => b.classList.toggle('hidden', !av.ask));
+  const id = current && current.job && current.job.id;
+  if (sideFor !== id) { sideFor = id; sideTab = av.notes ? 'notes' : av.mine ? 'mine' : 'more'; }
+  if (!av[sideTab]) sideTab = ['notes', 'mine', 'ask', 'more'].find(k => av[k]);
+  setSide(sideTab);
+  if (!av.ask && $('#vDetail').classList.contains('t-ask')) setDTab('trans');
+}
+function setSide(t){
+  sideTab = t;
+  const d = $('#dSide'); ['notes','mine','ask','verses','more'].forEach(k => d.classList.toggle('s-' + k, k === t));
+  $$('#sideTabs button').forEach(b => b.classList.toggle('on', b.dataset.s === t));
+}
+$('#sideTabs').onclick = e => { const b = e.target.closest('[data-s]'); if (b) { setSide(b.dataset.s); if (b.dataset.s === 'ask') setTimeout(() => $('#askOne').focus(), 50); } };
+
+// keep the right side just below the player while the page scrolls (laptop)
+new ResizeObserver(() => document.documentElement.style.setProperty('--stH', $('#player').offsetHeight + 'px')).observe($('#player'));
+
+/* jump to a moment: play it if there is audio, otherwise show the line */
+function jumpTo(sec){
+  const segs = current?.result?.segments || [];
+  let i = segs.findIndex(sg => sg.end > sec + 0.01); if (i < 0) i = segs.length - 1;
+  if (current.job.audioParts) { playFrom(sec); return; }
+  if (!isDesk()) setDTab('trans');
+  const el = i >= 0 && document.querySelector(`#dTrans .seg-line[data-i="${i}"]`);
+  if (el) { $$('#dTrans .seg-line.active').forEach(x => x.classList.remove('active')); el.classList.add('active'); activeSeg = i; el.scrollIntoView({ behavior:'smooth', block:'center' }); }
+}
+function toSec(t){ const p = t.split(':').map(Number); return p.length === 3 ? p[0] * 3600 + p[1] * 60 + p[2] : p[0] * 60 + p[1]; }
+document.addEventListener('click', e => { const t = e.target.closest('.tlink[data-sec]'); if (t) { e.preventDefault(); jumpTo(Number(t.dataset.sec)); } });
+
+/* ---------------- verses ---------------- */
+function scriptures(){ const s = current?.result?.summary; return (s && Array.isArray(s.scriptures)) ? s.scriptures.map(v => typeof v === 'string' ? { ref: v, note: '' } : v).filter(v => v && v.ref) : []; }
+const BOOK_TL = { genesis:'genesis', exodus:'exodo', psalms:'awit', psalm:'awit', proverbs:'kawikaan', isaiah:'isaias', jeremiah:'jeremias', matthew:'mateo', mark:'marcos', luke:'lucas', john:'juan', acts:'gawa', romans:'roma', corinthians:'corinto', galatians:'galacia', ephesians:'efeso', philippians:'filipos', colossians:'colosas', hebrews:'hebreo', james:'santiago', peter:'pedro', revelation:'pahayag', daniel:'daniel', joshua:'josue', ruth:'ruth', esther:'ester', job:'job', ecclesiastes:'mangangaral', thessalonians:'tesalonica', timothy:'timoteo' };
+function verseTimes(ref){
+  const m = String(ref).match(/^\s*((?:[1-3]\s*)?[A-Za-zÀ-ÿ]+(?:\s+of\s+[A-Za-z]+)?)\s*(\d+)?/);
+  if (!m) return [];
+  const book = m[1].replace(/^[1-3]\s*/, '').toLowerCase(), ch = m[2];
+  const names = [book, BOOK_TL[book]].filter(Boolean);
+  const segs = current?.result?.segments || [], out = [];
+  segs.forEach((sg, i) => {
+    const low = sg.text.toLowerCase();
+    if (!names.some(n => low.includes(n.slice(0, Math.max(4, n.length - 1))))) return;
+    const near = (low + ' ' + (segs[i + 1]?.text || '').toLowerCase());
+    const score = ch && new RegExp('\\b' + ch + '\\b').test(near) ? 2 : 1;
+    if (!out.length || sg.start - out[out.length - 1].t > 45) out.push({ t: sg.start, score });
+  });
+  const best = out.filter(o => o.score === 2);
+  return (best.length ? best : out).slice(0, 4).map(o => o.t);
+}
+function renderVerses(){
+  const vs = scriptures();
+  $('#versesList').innerHTML = vs.map(v => {
+    const ts = verseTimes(v.ref);
+    return `<div class="verse"><div class="ref">${esc(v.ref)}</div>${v.note ? `<div class="vn">${esc(v.note)}</div>` : ''}
+      <div class="at">${ts.length ? ts.map(t => `<a href="#" class="tlink" data-sec="${t}">${fmtTime(t)}</a>`).join('') : '<span class="tiny muted">Not found in the words — it may have been read on screen.</span>'}</div></div>`;
+  }).join('');
+}
+
+/* ---------------- ask about this recording ---------------- */
+const askLog = new Map();   // jobId -> [{q, a, err}]  (for this visit)
+function linkTimes(html){ return html.replace(/\[((?:\d+:)?\d{1,2}:\d{2})\]/g, (m, t) => `<a href="#" class="tlink" data-sec="${toSec(t)}">${t}</a>`); }
+function renderAsk(){
+  if (!current || !current.job) return;
+  const id = current.job.id, log = askLog.get(id) || [];
+  const kind = current.job.kind;
+  $('#askWhat').textContent = kind === 'sermon' ? 'sermon' : kind === 'meeting' ? 'meeting' : 'recording';
+  $('#askOne').placeholder = kind === 'sermon' ? 'Ask about this sermon…' : kind === 'meeting' ? 'Ask about this meeting…' : 'Ask about this recording…';
+  $('#chat').innerHTML = log.map(x => `<div class="q">${esc(x.q)}</div>` + (x.pending ? '<div class="a"><span class="typingdots"><i></i><i></i><i></i></span></div>'
+    : `<div class="a${x.err ? ' err' : ''}">${x.err ? esc(x.err) : linkTimes(esc(x.a)).replace(/\n/g, '<br>')}</div>`)).join('');
+  const sug = kind === 'meeting'
+    ? ['What was decided?', 'Who will do what, and by when?', 'Ibuod mo ang meeting sa Tagalog']
+    : kind === 'sermon'
+      ? ['What is the main message?', 'What should I do this week?', 'Ano ang sinabi tungkol sa panalangin?']
+      : ['Summarize this in 3 sentences', 'What are the key points?', 'Ibuod mo ito sa Tagalog'];
+  $('#sugg').innerHTML = log.length ? '' : sug.map(q => `<button type="button">${esc(q)}</button>`).join('');
+}
+$('#sugg').onclick = e => { const b = e.target.closest('button'); if (b) { $('#askOne').value = b.textContent; askOne(); } };
+$('#askForm').onsubmit = e => { e.preventDefault(); askOne(); };
+async function askOne(){
+  const q = $('#askOne').value.trim(); if (!q || !current) return;
+  const id = current.job.id, log = askLog.get(id) || []; askLog.set(id, log);
+  if (log.some(x => x.pending)) return;
+  const item = { q, pending: true }; log.push(item);
+  $('#askOne').value = ''; renderAsk(); scrollAsk();
+  try { item.a = (await api('askRecording', { jobId: id, question: q })).answer || 'No answer came back. Please try again.'; }
+  catch (e) { item.err = e.message; }
+  item.pending = false;
+  if (current && current.job.id === id) { renderAsk(); scrollAsk(); }
+}
+function scrollAsk(){
+  if (isDesk()) { const d = $('#dSide'); d.scrollTop = d.scrollHeight; }
+  else { const c = $('#chat').lastElementChild; if (c) c.scrollIntoView({ behavior:'smooth', block:'end' }); }
+}
 
 /* ---------------- my notepad (private, saved per recording) ---------------- */
 const padBox = $('#pad');
