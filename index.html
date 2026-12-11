@@ -508,16 +508,38 @@ $('#btnRefreshS').onclick = loadShared;
 $('#sharedJobs').onclick = e => { const c = e.target.closest('.job'); if (c) openJob(c.dataset.id); };
 
 /* ---------------- admin ---------------- */
-var admTab = 'u', admChosen = false, ttsUsage = null;
+var admTab = 'u', admChosen = false, ttsUsage = null, usage = null;
 $('#admU').onclick = () => { admTab = 'u'; admChosen = true; loadAdmin(); };
 $('#admT').onclick = () => { admTab = 't'; admChosen = true; loadAdmin(); };
 async function loadAdmin(){
   $('#admU').classList.toggle('on', admTab === 'u'); $('#admT').classList.toggle('on', admTab === 't');
   $('#admUsers').classList.toggle('hidden', admTab !== 'u'); $('#admJobs').classList.toggle('hidden', admTab !== 't');
   try {
-    if (admTab === 'u') { const r = await api('adminUsers'); usersCache = r.users; ttsUsage = r.tts; renderUsers(); }
+    if (admTab === 'u') { const r = await api('adminUsers'); usersCache = r.users; ttsUsage = r.tts; usage = r.usage; renderUsers(); }
     else { adminJobsCache = (await api('adminJobs')).jobs; renderAllJobs(); }
   } catch (e) { toast(e.message); }
+}
+function meter(label, used, limit, fmt, note){
+  const pct = limit ? Math.min(100, used / limit * 100) : 0;
+  const color = pct >= 90 ? 'var(--red)' : pct >= 70 ? 'var(--amber)' : 'var(--brand)';
+  return `<div class="small" style="margin-top:12px">${label}: <b>${fmt(used)}</b>${limit ? ` of ${fmt(limit)}` : ''}${note ? ` <span class="muted">· ${note}</span>` : ''}
+    ${limit ? `<div class="bar"><i style="width:${pct}%;background:${color}"></i></div>` : ''}</div>`;
+}
+function gb(b){ return b >= 1e12 ? (b / 1e12).toFixed(1) + ' TB' : (b / 1e9).toFixed(1) + ' GB'; }
+function usageHtml(){
+  if (!usage) return '';
+  const u = usage, num = n => Number(n).toLocaleString();
+  const monthName = new Date().toLocaleString([], { month: 'long' });
+  let h = `<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)"><b>Usage in ${monthName}</b>`;
+  h += `<div class="small" style="margin-top:10px">🎙 Transcribed: <b>${u.recordings}</b> recording${u.recordings === 1 ? '' : 's'} · <b>${(u.seconds / 3600).toFixed(1)}</b> hours
+    <span class="muted">· no limit, it runs on your laptop${u.waiting ? ` · ${u.waiting} in line now` : ''}</span></div>`;
+  if (ttsUsage && ttsUsage.on) h += meter('🔊 Text to Audio', ttsUsage.used, ttsUsage.limit, n => num(n) + (n === ttsUsage.limit ? ' characters' : ''), `${u.ttsItems} made`);
+  if (u.ai && u.ai.on) h += meter('🤖 AI (notes, Ask, Translate)', u.ai.tokens, u.ai.limit, n => num(n) + (n === u.ai.limit ? ' tokens' : ''), `${num(u.ai.calls)} requests · ${u.translations} translations`);
+  if (u.drive && u.drive.limit) h += meter('💾 Google Drive', u.drive.used, u.drive.limit, gb, 'the whole account');
+  else if (u.drive) h += meter('💾 Google Drive used', u.drive.used, 0, gb, 'no fixed limit shown');
+  if (u.emailsLeft !== null && u.emailsLeft !== undefined) h += `<div class="small" style="margin-top:12px">✉️ Emails left today: <b>${num(u.emailsLeft)}</b></div>`;
+  h += `<div class="muted small" style="margin-top:10px">Text to Audio and AI stop by themselves at their limit and start again on the 1st. You can change the limits in Code.gs.</div></div>`;
+  return h;
 }
 function renderUsers(){
   const q = $('#qu').value.trim().toLowerCase();
@@ -527,8 +549,7 @@ function renderUsers(){
     <span class="stat"><b>${active}</b><span class="muted small">Active (30 days)</span></span>
     <span class="stat"><b>${total}</b><span class="muted small">Transcripts</span></span>
     <span class="stat"><b>${Math.round(secs / 360) / 10}</b><span class="muted small">Hours of audio</span></span>
-    ${ttsUsage && ttsUsage.on ? `<div class="small" style="margin-top:10px">🔊 Text to Audio this month: <b>${ttsUsage.used.toLocaleString()}</b> of ${ttsUsage.limit.toLocaleString()} characters
-      <div class="bar"><i style="width:${Math.min(100, ttsUsage.used / ttsUsage.limit * 100)}%"></i></div></div>` : ''}
+    ${usageHtml()}
     <div class="muted small" style="margin-top:8px">${['admin','editor','member','viewer'].map(r => `${ROLE_LABEL[r]}s: <b>${usersCache.filter(u => u.role === r).length}</b>`).join(' · ')}</div>`;
   $('#userRows').innerHTML = usersCache.filter(u => !q || (u.name + ' ' + u.email).toLowerCase().includes(q)).map(u => `
     <tr style="${u.disabled ? 'opacity:.5' : ''}">
