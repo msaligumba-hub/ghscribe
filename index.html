@@ -91,6 +91,10 @@
   .seg-line:hover{background:var(--soft)}
   .seg-line.active{background:var(--soft);box-shadow:inset 3px 0 0 var(--brand)}
   .seg-line.active .ts{font-weight:700}
+  .w{border-radius:4px;transition:background .08s,color .08s}
+  .w.on{background:var(--brand);color:#fff;box-shadow:0 0 0 2px var(--brand)}
+  .seg-line.active .w.past{color:var(--ink)}
+  .exportrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
   .toast{position:fixed;left:50%;bottom:80px;transform:translateX(-50%);background:#111827;color:#fff;
     padding:10px 16px;border-radius:10px;font-size:14px;z-index:20;max-width:90vw}
 </style>
@@ -162,9 +166,14 @@
       <div class="muted small" id="dMeta"></div>
       <div id="dStatus"></div>
       <div class="row" style="margin-top:12px" id="dActions">
+        <button id="btnWord">⬇ Word</button>
+        <button id="btnPdf">⬇ PDF</button>
+        <button id="btnTxt">⬇ .txt</button>
         <button id="btnCopy">Copy text</button>
-        <button id="btnTxt">Download .txt</button>
-        <button class="danger" id="btnDel">Delete</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button class="small hidden" id="btnRedo" title="Transcribe this recording again">↻ Transcribe again</button>
+        <button class="danger small" id="btnDel">Delete</button>
       </div>
       <div class="sharebox hidden" id="shareBox">
         <div class="small"><b>Who can see this</b></div>
@@ -500,8 +509,9 @@ function renderDetail(){
   if (job.status === 'waiting') st += `<div class="muted small" style="margin-top:6px">In line. It will start automatically when the transcriber computer is online.</div>`;
   if (job.status === 'error') st += `<div class="err">${esc(job.error)}</div>`;
   $('#dStatus').innerHTML = st;
-  const done = job.status === 'done' && result;
-  $('#btnCopy').disabled = $('#btnTxt').disabled = !done;
+  const done = !!(result && result.segments);  // also true while a re-transcription is in line
+  $('#btnCopy').disabled = $('#btnTxt').disabled = $('#btnWord').disabled = $('#btnPdf').disabled = !done;
+  $('#btnRedo').classList.toggle('hidden', !job.canRedo || current.publicMode);
   if (!done) return;
 
   const s = result.summary;
@@ -520,8 +530,10 @@ function renderTranscript(){
   const q = $('#dFind').value.trim();
   const re = q ? new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi') : null;
   const rows = segs.map((s, i) => [s, i]).filter(([s]) => !re || s.text.match(re)).map(([s, i]) => {
-    let t = esc(s.text);
-    if (re) t = t.replace(new RegExp(esc(q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), m => `<mark>${m}</mark>`);
+    let t;
+    if (re) t = esc(s.text).replace(new RegExp(esc(q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), m => `<mark>${m}</mark>`);
+    else if (s.words && s.words.length) t = s.words.map(w => `<span class="w">${esc(w[2])}</span>`).join(' ');
+    else t = esc(s.text);
     return `<div class="seg-line${i === activeSeg ? ' active' : ''}" data-i="${i}" title="Play from here"><div class="ts">${fmtTime(s.start)}</div><div>${t}</div></div>`;
   });
   $('#dTrans').innerHTML = rows.join('') || `<div class="muted">${segs.length ? 'No matches.' : 'No speech was found in this audio.'}</div>`;
@@ -535,7 +547,7 @@ const SPEEDS = [1, 1.25, 1.5, 2, 0.75];
 function resetPlayer(){
   aud.pause(); aud.removeAttribute('src'); aud.load();
   if (audioUrl) URL.revokeObjectURL(audioUrl);
-  audioUrl = null; audioJob = null; activeSeg = -1; audioLoading = false;
+  audioUrl = null; audioJob = null; activeSeg = -1; audioLoading = false; activeWord = null; cancelAnimationFrame(rafId);
   $('#player').classList.add('hidden'); $('#pLoad').classList.remove('hidden');
   $('#pLoading').classList.add('hidden'); $('#pCtrls').classList.add('hidden'); $('#pLoad').disabled = false;
 }
@@ -599,17 +611,18 @@ aud.onplay = () => { $('#pPlay').textContent = '❚❚'; };
 aud.onpause = () => { $('#pPlay').textContent = '▶'; };
 aud.onloadedmetadata = () => { $('#pSeek').max = isFinite(aud.duration) ? aud.duration : (current?.job.duration || 0); };
 aud.onerror = () => { if (aud.getAttribute('src')) toast('This audio format cannot play in this browser. Try Chrome.'); };
-aud.ontimeupdate = () => {
+let activeWord = null, rafId = 0;
+function updateSync(){
   const t = aud.currentTime, dur = isFinite(aud.duration) ? aud.duration : (current?.job.duration || 0);
   if (!seeking) { $('#pSeek').value = t; $('#pTime').textContent = fmtTime(t) + ' / ' + fmtTime(dur); }
   const segs = current?.result?.segments || [];
-  // find the line being spoken
+  // which line is being spoken
   let lo = 0, hi = segs.length - 1, idx = -1;
-  while (lo <= hi) { const m = (lo + hi) >> 1; if (segs[m].start <= t + 0.15) { idx = m; lo = m + 1; } else hi = m - 1; }
+  while (lo <= hi) { const m = (lo + hi) >> 1; if (segs[m].start <= t + 0.1) { idx = m; lo = m + 1; } else hi = m - 1; }
+  const el = idx >= 0 ? document.querySelector(`#dTrans .seg-line[data-i="${idx}"]`) : null;
   if (idx !== activeSeg) {
-    document.querySelectorAll('#dTrans .seg-line.active').forEach(el => el.classList.remove('active'));
+    document.querySelectorAll('#dTrans .seg-line.active').forEach(x => x.classList.remove('active'));
     activeSeg = idx;
-    const el = document.querySelector(`#dTrans .seg-line[data-i="${idx}"]`);
     if (el) {
       el.classList.add('active');
       if ($('#pFollow').checked && !aud.paused) {
@@ -618,7 +631,24 @@ aud.ontimeupdate = () => {
       }
     }
   }
-};
+  // which word is being spoken
+  let wEl = null;
+  const words = idx >= 0 && segs[idx].words;
+  if (el && words) {
+    let k = -1; lo = 0; hi = words.length - 1;
+    while (lo <= hi) { const m = (lo + hi) >> 1; if (words[m][0] <= t + 0.05) { k = m; lo = m + 1; } else hi = m - 1; }
+    if (k >= 0 && t <= words[k][1] + 0.6) wEl = el.querySelectorAll('.w')[k] || null;
+  }
+  if (wEl !== activeWord) {
+    if (activeWord) activeWord.classList.remove('on');
+    if (wEl) wEl.classList.add('on');
+    activeWord = wEl;
+  }
+}
+function syncLoop(){ updateSync(); if (!aud.paused) rafId = requestAnimationFrame(syncLoop); }
+aud.ontimeupdate = () => { if (aud.paused) updateSync(); };
+aud.addEventListener('play', () => { cancelAnimationFrame(rafId); rafId = requestAnimationFrame(syncLoop); });
+aud.addEventListener('seeked', updateSync);
 $('#dTrans').onclick = e => {
   const line = e.target.closest('.seg-line'); if (!line || !current?.job.audioParts) return;
   const seg = current.result.segments[Number(line.dataset.i)];
@@ -671,6 +701,115 @@ $('#btnTxt').onclick = () => {
   a.href = URL.createObjectURL(new Blob([asText()], { type:'text/plain' }));
   a.download = (current.job.title || 'transcript').replace(/[^\w\- ]+/g, '').trim() + '.txt';
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+};
+/* ---------------- export to Word / PDF ---------------- */
+const libs = {};
+function loadLib(src){
+  return libs[src] || (libs[src] = new Promise((ok, bad) => {
+    const sc = document.createElement('script'); sc.src = src; sc.onload = ok;
+    sc.onerror = () => { delete libs[src]; bad(new Error('Could not load the export tool. Check your internet.')); };
+    document.head.appendChild(sc);
+  }));
+}
+function fileBase(){ return (current.job.title || 'transcript').replace(/[^\w\- ]+/g, ' ').replace(/\s+/g, ' ').trim() || 'transcript'; }
+function saveBlob(blob, name){
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+// Join transcript lines into readable paragraphs (new paragraph at pauses or every ~90 seconds)
+function paragraphs(){
+  const out = []; let cur = null;
+  for (const s of (current.result.segments || [])) {
+    if (!cur || s.start - cur.end > 2.5 || s.start - cur.start > 90 || cur.text.length > 700) { cur = { start:s.start, end:s.end, text:s.text }; out.push(cur); }
+    else { cur.text += ' ' + s.text; cur.end = s.end; }
+  }
+  return out;
+}
+function metaLine(){
+  const j = current.job;
+  return [fmtDate(j.created), j.duration ? 'Length ' + fmtTime(j.duration) : '', j.owner ? 'By ' + j.owner : ''].filter(Boolean).join('  ·  ');
+}
+async function busyBtn(btn, fn){
+  const label = btn.textContent; btn.disabled = true; btn.textContent = 'Preparing…';
+  try { await fn(); } catch (e) { toast(e.message || 'Export failed'); }
+  btn.disabled = false; btn.textContent = label;
+}
+$('#btnWord').onclick = () => busyBtn($('#btnWord'), async () => {
+  await loadLib('lib/docx.min.js');
+  const { Document, Packer, Paragraph, TextRun, HeadingLevel } = window.docx;
+  const s = current.result.summary || {};
+  const kids = [
+    new Paragraph({ heading: HeadingLevel.TITLE, children: [new TextRun(current.job.title)] }),
+    new Paragraph({ spacing: { after: 240 }, children: [new TextRun({ text: metaLine(), color: '6B7280', size: 20 })] }),
+  ];
+  if (s.summary) {
+    kids.push(new Paragraph({ heading: HeadingLevel.HEADING_1, text: 'Summary' }), new Paragraph({ spacing: { after: 160 }, text: s.summary }));
+  }
+  if ((s.key_points || []).length) {
+    kids.push(new Paragraph({ heading: HeadingLevel.HEADING_2, text: 'Key points' }));
+    s.key_points.forEach(x => kids.push(new Paragraph({ text: x, bullet: { level: 0 } })));
+  }
+  if ((s.action_items || []).length) {
+    kids.push(new Paragraph({ heading: HeadingLevel.HEADING_2, text: 'Action items' }));
+    s.action_items.forEach(x => kids.push(new Paragraph({ text: '☐ ' + x, bullet: { level: 0 } })));
+  }
+  kids.push(new Paragraph({ heading: HeadingLevel.HEADING_1, text: 'Transcript' }));
+  paragraphs().forEach(p => kids.push(new Paragraph({ spacing: { after: 160 }, children: [
+    new TextRun({ text: '[' + fmtTime(p.start) + ']  ', color: '4F46E5', bold: true, size: 20 }),
+    new TextRun(p.text),
+  ] })));
+  const doc = new Document({
+    creator: 'GH Scribe', title: current.job.title,
+    styles: { default: { document: { run: { font: 'Calibri', size: 22 } } } },
+    sections: [{ properties: { page: { margin: { top: 1080, bottom: 1080, left: 1080, right: 1080 } } }, children: kids }],
+  });
+  saveBlob(await Packer.toBlob(doc), fileBase() + '.docx');
+});
+$('#btnPdf').onclick = () => busyBtn($('#btnPdf'), async () => {
+  await loadLib('lib/jspdf.umd.min.js');
+  const { jsPDF } = window.jspdf;
+  const pdf = new jsPDF({ unit:'pt', format:'a4' });
+  const W = pdf.internal.pageSize.getWidth(), H = pdf.internal.pageSize.getHeight(), M = 54, maxW = W - 2 * M;
+  const clean = t => String(t || '').replace(/[^\x09\x0A\x0D\x20-\x7E\xA0-\xFF\u2018\u2019\u201C\u201D\u2013\u2014\u2026\u2022]/g, '');
+  let y = M;
+  const need = h => { if (y + h > H - M) { pdf.addPage(); y = M; } };
+  const text = (t, { size = 11, bold = false, color = [27, 31, 42], x = M, width = maxW, gap = 4, line = 1.4 } = {}) => {
+    pdf.setFont('helvetica', bold ? 'bold' : 'normal'); pdf.setFontSize(size); pdf.setTextColor(...color);
+    for (const ln of pdf.splitTextToSize(clean(t), width)) { need(size * line); pdf.text(ln, x, y + size); y += size * line; }
+    y += gap;
+  };
+  const s = current.result.summary || {};
+  text(current.job.title, { size: 20, bold: true, gap: 2 });
+  text(metaLine(), { size: 9, color: [107, 114, 128], gap: 14 });
+  if (s.summary) { text('Summary', { size: 14, bold: true, color: [79, 70, 229] }); text(s.summary, { gap: 10 }); }
+  const list = (title, items, mark) => {
+    if (!items || !items.length) return;
+    text(title, { size: 12, bold: true });
+    items.forEach(it => {
+      const lines = pdf.splitTextToSize(clean(it), maxW - 16); need(15);
+      pdf.setFont('helvetica', 'normal'); pdf.setFontSize(11); pdf.setTextColor(27, 31, 42); pdf.text(mark, M, y + 11);
+      text(it, { x: M + 16, width: maxW - 16, gap: 2 });
+    });
+    y += 8;
+  };
+  list('Key points', s.key_points, '•'); list('Action items', s.action_items, '[ ]');
+  need(40); text('Transcript', { size: 14, bold: true, color: [79, 70, 229], gap: 6 });
+  paragraphs().forEach(p => {
+    need(30);
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9); pdf.setTextColor(79, 70, 229); pdf.text(fmtTime(p.start), M, y + 10);
+    text(p.text, { x: M + 48, width: maxW - 48, size: 10.5, gap: 8 });
+  });
+  const n = pdf.getNumberOfPages();
+  for (let i = 1; i <= n; i++) {
+    pdf.setPage(i); pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8); pdf.setTextColor(150, 150, 160);
+    pdf.text(clean('GH Scribe  ·  ' + current.job.title).slice(0, 90), M, H - 28);
+    pdf.text(i + ' / ' + n, W - M, H - 28, { align: 'right' });
+  }
+  pdf.save(fileBase() + '.pdf');
+});
+$('#btnRedo').onclick = async () => {
+  if (!current || !confirm('Transcribe this recording again? The current transcript stays until the new one is ready.\n\nUse this to add word highlighting to older transcripts.')) return;
+  try { await api('retranscribe', { jobId: current.job.id }); toast('Put back in line'); openJob(current.job.id); } catch (e) { toast(e.message); }
 };
 $('#btnDel').onclick = async () => {
   if (!current || !confirm('Delete this transcript and its audio?')) return;
