@@ -49,10 +49,10 @@
     display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   .chip{display:inline-block;font-size:12px;font-weight:600;padding:2px 9px;border-radius:99px;background:var(--soft)}
   .chip.done{background:#d1fae5;color:#065f46} .chip.error{background:#ffe4e6;color:#9f1239}
-  .chip.transcribing{background:#fef3c7;color:#92400e} .chip.waiting{background:#e0e7ff;color:#3730a3}
+  .chip.transcribing,.chip.generating{background:#fef3c7;color:#92400e} .chip.waiting{background:#e0e7ff;color:#3730a3}
   @media (prefers-color-scheme: dark){
     .chip.done{background:#064e3b;color:#a7f3d0}.chip.error{background:#4c0519;color:#fecdd3}
-    .chip.transcribing{background:#451a03;color:#fde68a}.chip.waiting{background:#1e1b4b;color:#c7d2fe}
+    .chip.transcribing,.chip.generating{background:#451a03;color:#fde68a}.chip.waiting{background:#1e1b4b;color:#c7d2fe}
   }
   .bar{height:8px;background:var(--soft);border-radius:99px;overflow:hidden;margin-top:8px}
   .bar>i{display:block;height:100%;background:var(--brand);width:0;transition:width .3s}
@@ -82,10 +82,10 @@
   .stat{display:inline-block;margin-right:18px} .stat b{font-size:22px;display:block}
   .pubbar{background:var(--soft);border-radius:var(--r);padding:12px 14px;margin-bottom:12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
   .player{position:sticky;top:62px;z-index:4;box-shadow:0 6px 18px rgba(0,0,0,.08)}
-  .pbtns{display:flex;align-items:center;gap:8px}
-  .pbtns button{padding:8px 10px;font-size:14px}
+  .pbtns{display:flex;align-items:center;gap:6px}
+  .pbtns button{padding:8px 9px;font-size:13px;white-space:nowrap}
   .pbtns .pp{width:48px;height:48px;border-radius:50%;background:var(--brand);color:#fff;font-size:18px;padding:0}
-  .ptime{font-variant-numeric:tabular-nums;font-size:13px;color:var(--muted);margin-left:auto;white-space:nowrap}
+  .ptime{font-variant-numeric:tabular-nums;font-size:12px;color:var(--muted);margin-left:auto;white-space:nowrap}
   #pSeek{width:100%;margin:10px 0 2px;accent-color:var(--brand);padding:0;border:0;background:none}
   .seg-line{cursor:pointer;border-radius:8px;padding-left:6px;padding-right:6px;transition:background .15s}
   .seg-line:hover{background:var(--soft)}
@@ -95,6 +95,8 @@
   .w.on{background:var(--brand);color:#fff;box-shadow:0 0 0 2px var(--brand)}
   .seg-line.active .w.past{color:var(--ink)}
   .exportrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+  textarea{width:100%;min-height:220px;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit;resize:vertical}
+  .voicerow{display:flex;gap:8px} .voicerow select{flex:1}
   .toast{position:fixed;left:50%;bottom:80px;transform:translateX(-50%);background:#111827;color:#fff;
     padding:10px 16px;border-radius:10px;font-size:14px;z-index:20;max-width:90vw}
 </style>
@@ -196,6 +198,7 @@
           <button class="pp" id="pPlay" title="Play / pause">▶</button>
           <button id="pFwd" title="Forward 10 seconds">10 ↻</button>
           <button id="pSpeed" title="Speed">1×</button>
+          <button id="pDl" title="Download audio">⬇</button>
           <span class="ptime" id="pTime">0:00 / 0:00</span>
         </div>
         <input type="range" id="pSeek" min="0" max="100" step="0.1" value="0">
@@ -208,8 +211,8 @@
       <div id="dSummary"></div>
     </div>
     <div class="card hidden" id="dTransCard">
-      <div class="row" style="justify-content:space-between"><h2 style="margin:0">Transcript</h2></div>
-      <input id="dFind" placeholder="Find in transcript…" style="margin:10px 0">
+      <div class="row" style="justify-content:space-between"><h2 style="margin:0" id="dTransH">Transcript</h2></div>
+      <input id="dFind" placeholder="Search the text…" style="margin:10px 0">
       <div id="dTrans"></div>
     </div>
   </section>
@@ -246,7 +249,30 @@
 
   <!-- ========== UPLOAD ========== -->
   <section id="vUpload" class="hidden">
-    <div class="card">
+    <div class="seg"><button id="segAud" class="on">⬆ Transcribe audio</button><button id="segTts">🔊 Text to audio</button></div>
+    <div class="card hidden" id="ttsCard">
+      <h2>Text to audio</h2>
+      <div class="muted small" id="ttsOff" style="display:none">Text to Audio isn't set up yet. An admin needs to add the Google Text-to-Speech key.</div>
+      <label>Title</label><input id="tTitle" placeholder="e.g. Sunday devotional, Bible study notes">
+      <div class="row" style="gap:10px">
+        <div style="flex:1;min-width:140px"><label>Language</label>
+          <select id="tLang"><option value="en">English</option><option value="fil">Filipino / Tagalog</option></select></div>
+        <div style="flex:1;min-width:110px"><label>Speed</label>
+          <select id="tRate"><option value="0.9">Slower</option><option value="1" selected>Normal</option><option value="1.1">A bit faster</option><option value="1.25">Faster</option></select></div>
+      </div>
+      <label>Voice</label>
+      <div class="voicerow"><select id="tVoice"><option>Loading voices…</option></select><button id="tPreview" title="Hear this voice">▶ Hear</button></div>
+      <label>Who can see it</label>
+      <select id="tShare"><option value="members">👥 All members (shared library)</option><option value="public">🌐 Anyone with the link</option><option value="private">🔒 Only me</option></select>
+      <label>Text</label>
+      <div class="row" style="margin-bottom:6px"><button class="small" id="tPick">📄 Open Word, PDF or text file</button><span class="muted small" id="tFileName"></span></div>
+      <input type="file" id="tFile" accept=".docx,.pdf,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain" class="hidden">
+      <textarea id="tText" placeholder="Paste or type your text here, or open a document above. You can edit it before making the audio."></textarea>
+      <div class="muted small" id="tCount" style="margin-top:4px"></div>
+      <button class="primary" id="tGo" style="width:100%;margin-top:12px">🔊 Make audio</button>
+      <div class="err" id="tErr"></div>
+    </div>
+    <div class="card" id="audCard">
       <h2>Upload audio or video</h2>
       <label>Title</label><input id="uTitle" placeholder="Uses the file name if empty">
       <label>Language</label>
@@ -271,7 +297,7 @@
   <button data-v="vList" class="on">📄 Mine</button>
   <button data-v="vShared">👥 Shared</button>
   <button data-v="vRecord">🎙 Record</button>
-  <button data-v="vUpload">⬆ Upload</button>
+  <button data-v="vUpload">➕ New</button>
   <button data-v="vAdmin" id="navAdmin" class="hidden">⚙ Admin</button>
 </nav>
 
@@ -308,7 +334,8 @@ function fmtTime(sec){ sec=Math.max(0,Math.floor(sec||0)); const h=Math.floor(se
   return (h? h+':'+String(m).padStart(2,'0') : String(m).padStart(2,'0')) + ':' + String(s).padStart(2,'0'); }
 function fmtDate(ms){ return new Date(ms).toLocaleString([], {month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'}); }
 const LANG = {auto:'Auto', en:'English', tl:'Filipino'};
-const STATUS = {uploading:'Uploading', waiting:'Waiting for transcriber', transcribing:'Transcribing', done:'Done', error:'Error'};
+const STATUS = {uploading:'Uploading', waiting:'Waiting for transcriber', transcribing:'Transcribing', generating:'Creating audio', done:'Done', error:'Error'};
+const PENDING = ['uploading','waiting','transcribing','generating'];
 
 async function api(action, data = {}) {
   if (API_URL.startsWith('PASTE_')) throw new Error('The API link is not set yet (API_URL in index.html).');
@@ -394,14 +421,14 @@ async function loadJobs(){
   try {
     const r = await api('listJobs');
     jobsCache = r.jobs; renderJobs();
-    if (jobsCache.some(j => ['uploading','waiting','transcribing'].includes(j.status))) {
+    if (jobsCache.some(j => PENDING.includes(j.status))) {
       clearTimeout(pollTimer); pollTimer = setTimeout(() => { if (!$('#vList').classList.contains('hidden')) loadJobs(); }, 15000);
     }
   } catch (e) { $('#jobs').innerHTML = `<div class="card err">${esc(e.message)}</div>`; }
 }
 function chip(j){
   let label = STATUS[j.status] || j.status;
-  if (j.status === 'transcribing' && j.progress) label += ' ' + j.progress + '%';
+  if ((j.status === 'transcribing' || j.status === 'generating') && j.progress) label += ' ' + j.progress + '%';
   return `<span class="chip ${esc(j.status)}">${esc(label)}</span>`;
 }
 function jobCards(list, opts = {}){
@@ -410,7 +437,7 @@ function jobCards(list, opts = {}){
     const by = opts.showOwner && j.owner ? ' · ' + esc(j.owner) : '';
     return `<div class="card job" data-id="${esc(j.id)}">
       <div class="row" style="justify-content:space-between"><div class="t">${esc(j.title)}</div>${j.status === 'done' ? (j.canEdit ? `<span class="share-badge">${SHARE_LABEL[j.share] || ''}</span>` : '') : chip(j)}</div>
-      <div class="muted small">${fmtDate(j.created)}${j.duration ? ' · ' + fmtTime(j.duration) : ''} · ${j.source === 'live' ? '🎙 Live' : '⬆ Upload'}${by}</div>
+      <div class="muted small">${fmtDate(j.created)}${j.duration ? ' · ' + fmtTime(j.duration) : ''} · ${j.source === 'live' ? '🎙 Live' : j.source === 'tts' ? '🔊 Text to audio' : '⬆ Upload'}${by}</div>
       ${j.preview ? `<div class="p">${esc(j.preview)}</div>` : ''}
       ${j.status === 'waiting' ? `<div class="muted small">Will be transcribed as soon as the transcriber computer is online.</div>` : ''}
       ${stuck ? `<button class="small" data-finish="${esc(j.id)}" style="margin-top:8px">Recording was interrupted — transcribe what was saved</button>` : ''}
@@ -437,14 +464,14 @@ $('#btnRefreshS').onclick = loadShared;
 $('#sharedJobs').onclick = e => { const c = e.target.closest('.job'); if (c) openJob(c.dataset.id); };
 
 /* ---------------- admin ---------------- */
-var admTab = 'u', admChosen = false;
+var admTab = 'u', admChosen = false, ttsUsage = null;
 $('#admU').onclick = () => { admTab = 'u'; admChosen = true; loadAdmin(); };
 $('#admT').onclick = () => { admTab = 't'; admChosen = true; loadAdmin(); };
 async function loadAdmin(){
   $('#admU').classList.toggle('on', admTab === 'u'); $('#admT').classList.toggle('on', admTab === 't');
   $('#admUsers').classList.toggle('hidden', admTab !== 'u'); $('#admJobs').classList.toggle('hidden', admTab !== 't');
   try {
-    if (admTab === 'u') { usersCache = (await api('adminUsers')).users; renderUsers(); }
+    if (admTab === 'u') { const r = await api('adminUsers'); usersCache = r.users; ttsUsage = r.tts; renderUsers(); }
     else { adminJobsCache = (await api('adminJobs')).jobs; renderAllJobs(); }
   } catch (e) { toast(e.message); }
 }
@@ -456,6 +483,8 @@ function renderUsers(){
     <span class="stat"><b>${active}</b><span class="muted small">Active (30 days)</span></span>
     <span class="stat"><b>${total}</b><span class="muted small">Transcripts</span></span>
     <span class="stat"><b>${Math.round(secs / 360) / 10}</b><span class="muted small">Hours of audio</span></span>
+    ${ttsUsage && ttsUsage.on ? `<div class="small" style="margin-top:10px">🔊 Text to Audio this month: <b>${ttsUsage.used.toLocaleString()}</b> of ${ttsUsage.limit.toLocaleString()} characters
+      <div class="bar"><i style="width:${Math.min(100, ttsUsage.used / ttsUsage.limit * 100)}%"></i></div></div>` : ''}
     <div class="muted small" style="margin-top:8px">${['admin','editor','member','viewer'].map(r => `${ROLE_LABEL[r]}s: <b>${usersCache.filter(u => u.role === r).length}</b>`).join(' · ')}</div>`;
   $('#userRows').innerHTML = usersCache.filter(u => !q || (u.name + ' ' + u.email).toLowerCase().includes(q)).map(u => `
     <tr style="${u.disabled ? 'opacity:.5' : ''}">
@@ -517,7 +546,7 @@ async function openJob(id, publicToken){
   try {
     const r = publicToken ? await api('getPublic', { s: publicToken }) : await api('getJob', { jobId: id });
     current = r; current.publicMode = !!publicToken; current.publicToken = publicToken; renderDetail();
-    if (!publicToken && ['uploading','waiting','transcribing'].includes(r.job.status)) {
+    if (!publicToken && PENDING.includes(r.job.status)) {
       pollTimer = setTimeout(() => { if (!$('#vDetail').classList.contains('hidden') && current?.job.id === id) openJob(id); }, 15000);
     }
   } catch (e) { $('#dTitle').value = ''; $('#dStatus').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
@@ -530,7 +559,8 @@ function renderDetail(){
   $('#dMeta').textContent = `${fmtDate(job.created)}${job.duration ? ' · ' + fmtTime(job.duration) : ''} · ${LANG[job.language] || job.language}${job.owner && !job.isMine ? ' · by ' + job.owner : ''}`;
   renderShare();
   let st = `<div style="margin-top:10px">${chip(job)}</div>`;
-  if (job.status === 'transcribing') st += `<div class="bar"><i style="width:${job.progress}%"></i></div>`;
+  if (job.status === 'transcribing' || job.status === 'generating') st += `<div class="bar"><i style="width:${job.progress}%"></i></div>`;
+  if (job.status === 'generating') st += `<div class="muted small" style="margin-top:6px">Long documents keep going in the background. You can close this page.</div>`;
   if (job.status === 'waiting') st += `<div class="muted small" style="margin-top:6px">In line. It will start automatically when the transcriber computer is online.</div>`;
   if (job.status === 'error') st += `<div class="err">${esc(job.error)}</div>`;
   $('#dStatus').innerHTML = st;
@@ -547,6 +577,7 @@ function renderDetail(){
     $('#dSummary').innerHTML = h; $('#dSummaryCard').classList.remove('hidden');
   }
   $('#dTransCard').classList.remove('hidden');
+  $('#dTransH').textContent = job.source === 'tts' ? 'Text' : 'Transcript';
   renderTranscript();
   if (audioJob !== job.id) setupPlayer(job);
 }
@@ -622,6 +653,7 @@ async function playFrom(sec){
   try { await aud.play(); } catch (e) { toast('This audio could not play in this browser.'); }
 }
 $('#pLoad').onclick = () => playFrom(null);
+$('#pDl').onclick = () => { if (audioUrl) { const a = document.createElement('a'); a.href = audioUrl; a.download = fileBase() + '.' + (current.job.audioExt || 'mp3'); a.click(); } };
 $('#pPlay').onclick = () => aud.paused ? playFrom(null) : aud.pause();
 $('#pBack').onclick = () => { aud.currentTime = Math.max(0, aud.currentTime - 10); };
 $('#pFwd').onclick = () => { aud.currentTime = Math.min(aud.duration || 0, aud.currentTime + 10); };
@@ -839,6 +871,100 @@ $('#btnRedo').onclick = async () => {
 $('#btnDel').onclick = async () => {
   if (!current || !confirm('Delete this transcript and its audio?')) return;
   try { await api('deleteJob', { jobId: current.job.id }); toast('Deleted'); show(lastList); } catch (e) { toast(e.message); }
+};
+
+/* ---------------- text to audio ---------------- */
+$('#segAud').onclick = () => { $('#segAud').classList.add('on'); $('#segTts').classList.remove('on'); $('#audCard').classList.remove('hidden'); $('#ttsCard').classList.add('hidden'); };
+$('#segTts').onclick = () => { $('#segTts').classList.add('on'); $('#segAud').classList.remove('on'); $('#ttsCard').classList.remove('hidden'); $('#audCard').classList.add('hidden'); loadVoices(); };
+const voiceCache = {}; let ttsLimitInfo = null;
+const TYPE_LABEL = { Neural2:'Most natural', Wavenet:'Natural', Standard:'Basic' };
+async function loadVoices(){
+  const lang = $('#tLang').value, sel = $('#tVoice');
+  if (!voiceCache[lang]) {
+    sel.innerHTML = '<option>Loading voices…</option>';
+    try {
+      const r = await api('ttsVoices', { lang });
+      if (r.off) { $('#ttsOff').style.display = 'block'; $('#tGo').disabled = true; sel.innerHTML = '<option>Not set up</option>'; return; }
+      voiceCache[lang] = r.voices; ttsLimitInfo = { used: r.used, limit: r.limit };
+    } catch (e) { sel.innerHTML = '<option>Could not load voices</option>'; toast(e.message); return; }
+  }
+  const saved = store.get('ghs_voice_' + lang);
+  const count = {};
+  sel.innerHTML = voiceCache[lang].map(v => {
+    const g = v.gender === 'FEMALE' ? 'Female' : v.gender === 'MALE' ? 'Male' : 'Voice';
+    const n = (count[g + v.type] = (count[g + v.type] || 0) + 1);
+    return `<option value="${esc(v.name)}"${v.name === saved ? ' selected' : ''}>${g} ${n} · ${TYPE_LABEL[v.type] || v.type}</option>`;
+  }).join('') || '<option value="">No voices found</option>';
+  updateCount();
+}
+$('#tLang').onchange = loadVoices;
+$('#tVoice').onchange = () => store.set('ghs_voice_' + $('#tLang').value, $('#tVoice').value);
+let previewAudio = null;
+$('#tPreview').onclick = async () => {
+  const btn = $('#tPreview'); if (!$('#tVoice').value) return;
+  btn.disabled = true; btn.textContent = '…';
+  try {
+    const r = await api('ttsPreview', { lang: $('#tLang').value, voice: $('#tVoice').value, rate: Number($('#tRate').value) });
+    if (previewAudio) previewAudio.pause();
+    previewAudio = new Audio('data:audio/mpeg;base64,' + r.data); await previewAudio.play();
+  } catch (e) { toast(e.message); }
+  btn.disabled = false; btn.textContent = '▶ Hear';
+};
+function updateCount(){
+  const n = $('#tText').value.trim().length;
+  const words = $('#tText').value.trim().split(/\s+/).filter(Boolean).length;
+  const mins = Math.max(1, Math.round(words / 150 / Number($('#tRate').value || 1)));
+  let t = n ? `${n.toLocaleString()} characters · about ${mins} minute${mins === 1 ? '' : 's'} of audio` : '';
+  if (ttsLimitInfo && n) t += ` · ${Math.max(0, ttsLimitInfo.limit - ttsLimitInfo.used).toLocaleString()} characters left this month`;
+  $('#tCount').textContent = t;
+}
+$('#tText').oninput = updateCount; $('#tRate').onchange = updateCount;
+$('#tPick').onclick = () => $('#tFile').click();
+$('#tFile').onchange = async () => {
+  const f = $('#tFile').files[0]; $('#tFile').value = ''; if (!f) return;
+  const btn = $('#tPick'); btn.disabled = true; btn.textContent = 'Reading…';
+  try {
+    const ext = f.name.split('.').pop().toLowerCase();
+    let text = '';
+    if (ext === 'docx') {
+      await loadLib('lib/mammoth.browser.min.js');
+      text = (await window.mammoth.extractRawText({ arrayBuffer: await f.arrayBuffer() })).value;
+    } else if (ext === 'pdf') {
+      const pdfjs = await import(new URL('lib/pdf.min.mjs', location.href).href);
+      pdfjs.GlobalWorkerOptions.workerSrc = new URL('lib/pdf.worker.min.mjs', location.href).href;
+      const pdf = await pdfjs.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise;
+      const pages = [];
+      for (let i = 1; i <= pdf.numPages; i++) {
+        const c = await (await pdf.getPage(i)).getTextContent();
+        let line = '', out = '';
+        c.items.forEach(it => { line += it.str; if (it.hasEOL) { out += line + '\n'; line = ''; } else if (it.str && !/\s$/.test(it.str)) line += ''; });
+        pages.push((out + line).replace(/-\n(?=[a-z])/g, '').replace(/([^.!?:;\n])\n(?=[a-z])/g, '$1 '));
+      }
+      text = pages.join('\n\n');
+      if (!text.trim()) throw new Error('No text found. This PDF may be a scanned image.');
+    } else {
+      text = await f.text();
+    }
+    $('#tText').value = text.replace(/\n{3,}/g, '\n\n').trim();
+    if (!$('#tTitle').value.trim()) $('#tTitle').value = f.name.replace(/\.[^.]+$/, '');
+    $('#tFileName').textContent = f.name;
+    updateCount();
+  } catch (e) { toast(e.message || 'Could not read that file.'); }
+  btn.disabled = false; btn.textContent = '📄 Open Word, PDF or text file';
+};
+$('#tGo').onclick = async () => {
+  const btn = $('#tGo'); $('#tErr').textContent = '';
+  if (!$('#tText').value.trim()) { $('#tErr').textContent = 'Please add some text.'; return; }
+  btn.disabled = true; btn.textContent = 'Making audio…';
+  try {
+    const r = await api('createTts', { title: $('#tTitle').value, text: $('#tText').value, lang: $('#tLang').value,
+      voice: $('#tVoice').value, rate: Number($('#tRate').value), share: $('#tShare').value });
+    $('#tText').value = ''; $('#tTitle').value = ''; $('#tFileName').textContent = ''; updateCount();
+    delete voiceCache[$('#tLang').value];  // refresh the monthly count next time
+    toast(r.status === 'done' ? 'Audio ready!' : 'Making audio in the background…');
+    openJob(r.jobId);
+  } catch (e) { $('#tErr').textContent = e.message; }
+  btn.disabled = false; btn.textContent = '🔊 Make audio';
 };
 
 /* ---------------- upload ---------------- */
