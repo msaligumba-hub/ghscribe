@@ -39,7 +39,7 @@
   .hidden{display:none!important}
   nav.tabs{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--line);
     display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom);z-index:5}
-  nav.tabs button{flex:1;max-width:200px;background:none;border-radius:0;padding:12px 6px;color:var(--muted);font-size:14px}
+  nav.tabs button{flex:1;max-width:200px;background:none;border-radius:0;padding:12px 2px;color:var(--muted);font-size:13px;white-space:nowrap}
   nav.tabs button.on{color:var(--brand);font-weight:700}
   .seg{display:flex;background:var(--soft);border-radius:10px;padding:4px;margin-bottom:12px}
   .seg button{flex:1;background:none;padding:8px} .seg button.on{background:var(--card);font-weight:600}
@@ -70,6 +70,17 @@
   .titleedit{font-size:20px;font-weight:700;border:0;background:none;padding:0;color:var(--ink)}
   .drop{border:2px dashed var(--line);border-radius:var(--r);padding:28px;text-align:center;cursor:pointer}
   .drop.over{border-color:var(--brand);background:var(--soft)}
+  .share-badge{font-size:12px;color:var(--muted);margin-left:6px}
+  .sharebox{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+  .sharebox .seg{margin:6px 0 0}
+  .linkrow{display:flex;gap:8px;margin-top:8px} .linkrow input{flex:1;font-size:13px}
+  table.users{width:100%;border-collapse:collapse;font-size:14px}
+  table.users td:first-child{word-break:break-word}
+  table.users th,table.users td{text-align:left;padding:9px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+  table.users th{color:var(--muted);font-weight:600;font-size:13px}
+  .tag{font-size:11px;font-weight:700;padding:1px 7px;border-radius:99px;background:var(--soft);margin-left:4px}
+  .stat{display:inline-block;margin-right:18px} .stat b{font-size:22px;display:block}
+  .pubbar{background:var(--soft);border-radius:var(--r);padding:12px 14px;margin-bottom:12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
   .toast{position:fixed;left:50%;bottom:80px;transform:translateX(-50%);background:#111827;color:#fff;
     padding:10px 16px;border-radius:10px;font-size:14px;z-index:20;max-width:90vw}
 </style>
@@ -89,6 +100,7 @@
       <div id="nameWrap" class="hidden"><label>Your name</label><input id="aName" autocomplete="name"></div>
       <label>Email</label><input id="aEmail" type="email" autocomplete="email">
       <label>Password</label><input id="aPass" type="password" autocomplete="current-password">
+      <div class="muted small hidden" id="aNote" style="margin-top:10px">Note: recordings you upload are stored by Greater Heights and can be seen by the GH Scribe admins. You choose whether to share each one with other members.</div>
       <div class="err" id="aErr"></div>
       <button class="primary" id="aGo" style="width:100%;margin-top:6px">Sign in</button>
     </div>
@@ -96,6 +108,7 @@
 
   <!-- ========== LIST ========== -->
   <section id="vList" class="hidden">
+    <h2>My transcripts</h2>
     <div class="row" style="margin-bottom:12px">
       <input id="q" placeholder="Search your transcripts…" style="flex:1">
       <button id="btnRefresh" title="Refresh">↻</button>
@@ -103,9 +116,37 @@
     <div id="jobs"></div>
   </section>
 
+  <!-- ========== SHARED LIBRARY ========== -->
+  <section id="vShared" class="hidden">
+    <h2>Shared with everyone</h2>
+    <div class="row" style="margin-bottom:12px">
+      <input id="qs" placeholder="Search shared sermons and meetings…" style="flex:1">
+      <button id="btnRefreshS" title="Refresh">↻</button>
+    </div>
+    <div id="sharedJobs"></div>
+  </section>
+
+  <!-- ========== ADMIN ========== -->
+  <section id="vAdmin" class="hidden">
+    <h2>Admin</h2>
+    <div class="seg"><button id="admU" class="on">Users</button><button id="admT">All transcripts</button></div>
+    <div id="admUsers">
+      <div class="card" id="admStats"></div>
+      <div class="card" style="overflow-x:auto">
+        <input id="qu" placeholder="Search users…" style="margin-bottom:8px">
+        <table class="users"><thead><tr><th>User</th><th>Transcripts</th><th></th></tr></thead><tbody id="userRows"></tbody></table>
+      </div>
+    </div>
+    <div id="admJobs" class="hidden">
+      <input id="qa" placeholder="Search all transcripts, titles or names…" style="margin-bottom:12px">
+      <div id="allJobs"></div>
+    </div>
+  </section>
+
   <!-- ========== DETAIL ========== -->
   <section id="vDetail" class="hidden">
-    <button id="btnBack" style="margin-bottom:12px">← All transcripts</button>
+    <button id="btnBack" style="margin-bottom:12px">← Back</button>
+    <div class="pubbar hidden" id="pubBar"><b>GH Scribe</b><span class="muted small" style="flex:1">Shared transcript</span><button class="primary" id="btnJoin">Sign in / Join</button></div>
     <div class="card">
       <input class="titleedit" id="dTitle" style="width:100%">
       <div class="muted small" id="dMeta"></div>
@@ -114,6 +155,16 @@
         <button id="btnCopy">Copy text</button>
         <button id="btnTxt">Download .txt</button>
         <button class="danger" id="btnDel">Delete</button>
+      </div>
+      <div class="sharebox hidden" id="shareBox">
+        <div class="small"><b>Who can see this</b></div>
+        <div class="seg" id="shareSeg">
+          <button data-s="private">🔒 Only me</button>
+          <button data-s="members">👥 All members</button>
+          <button data-s="public">🌐 Anyone with link</button>
+        </div>
+        <div class="muted small" id="shareHint"></div>
+        <div class="linkrow hidden" id="linkRow"><input id="shareLink" readonly><button class="primary" id="btnCopyLink">Copy link</button></div>
       </div>
     </div>
     <div class="card hidden" id="dSummaryCard">
@@ -135,6 +186,8 @@
         <label>Title</label><input id="rTitle" placeholder="e.g. Sunday service, Staff meeting">
         <label>Language</label>
         <select id="rLang"><option value="auto">Auto-detect</option><option value="en">English</option><option value="tl">Filipino / Tagalog</option></select>
+        <label>Who can see it</label>
+        <select id="rShare"><option value="members">👥 All members (shared library)</option><option value="public">🌐 Anyone with the link</option><option value="private">🔒 Only me</option></select>
         <label class="row" style="color:var(--ink);gap:8px;margin-top:12px">
           <input type="checkbox" id="rCaps" style="width:auto"> Show live captions while recording (preview only)
         </label>
@@ -162,6 +215,8 @@
       <label>Title</label><input id="uTitle" placeholder="Uses the file name if empty">
       <label>Language</label>
       <select id="uLang"><option value="auto">Auto-detect</option><option value="en">English</option><option value="tl">Filipino / Tagalog</option></select>
+      <label>Who can see it</label>
+        <select id="uShare"><option value="members">👥 All members (shared library)</option><option value="public">🌐 Anyone with the link</option><option value="private">🔒 Only me</option></select>
       <div class="drop" id="uDrop" style="margin-top:14px">
         <div style="font-size:30px">⬆</div>
         <div><b>Tap to choose a file</b> or drag it here</div>
@@ -177,9 +232,11 @@
 </main>
 
 <nav class="tabs hidden" id="tabs">
-  <button data-v="vList" class="on">📄 Transcripts</button>
+  <button data-v="vList" class="on">📄 Mine</button>
+  <button data-v="vShared">👥 Shared</button>
   <button data-v="vRecord">🎙 Record</button>
   <button data-v="vUpload">⬆ Upload</button>
+  <button data-v="vAdmin" id="navAdmin" class="hidden">⚙ Admin</button>
 </nav>
 
 <script>
@@ -200,7 +257,12 @@ let token = store.get('ghs_token');
 let busy = false;            // recording or uploading
 let jobsCache = [];
 let pollTimer = null;
-let current = null;          // {job, result}
+let current = null;          // {job, result, publicMode}
+let isAdmin = store.get('ghs_admin') === '1';
+let lastList = 'vList';
+let sharedCache = [], adminJobsCache = [], usersCache = [];
+const SHARE_LABEL = { private:'🔒 Only me', members:'👥 Members', public:'🌐 Public link' };
+const SITE = location.origin + location.pathname;
 
 function esc(s){ return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function toast(msg){ const t=document.createElement('div'); t.className='toast'; t.textContent=msg; document.body.appendChild(t); setTimeout(()=>t.remove(),3000); }
@@ -232,10 +294,13 @@ function blobToBase64(blob){
 
 /* ---------------- views ---------------- */
 function show(id){
-  ['vAuth','vList','vDetail','vRecord','vUpload'].forEach(v => $('#'+v).classList.toggle('hidden', v !== id));
-  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === id || (id==='vDetail' && b.dataset.v==='vList')));
+  ['vAuth','vList','vShared','vAdmin','vDetail','vRecord','vUpload'].forEach(v => $('#'+v).classList.toggle('hidden', v !== id));
+  if (['vList','vShared','vAdmin'].includes(id)) lastList = id;
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === id || (id==='vDetail' && b.dataset.v===lastList)));
   clearTimeout(pollTimer);
   if (id === 'vList') loadJobs();
+  if (id === 'vShared') loadShared();
+  if (id === 'vAdmin') loadAdmin();
   window.scrollTo(0,0);
 }
 document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => {
@@ -243,14 +308,16 @@ document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => {
   show(b.dataset.v);
 });
 
+function setAdmin(v){ isAdmin = !!v; store.set('ghs_admin', isAdmin ? '1' : '0'); $('#navAdmin').classList.toggle('hidden', !isAdmin); }
 function signedIn(name){
   $('#who').textContent = name || '';
+  setAdmin(isAdmin);
   $('#btnLogout').classList.remove('hidden');
   $('#tabs').classList.remove('hidden');
   show('vList');
 }
 function signedOut(){
-  token = null; store.del('ghs_token'); store.del('ghs_name');
+  token = null; store.del('ghs_token'); store.del('ghs_name'); setAdmin(false);
   $('#who').textContent = ''; $('#btnLogout').classList.add('hidden'); $('#tabs').classList.add('hidden');
   show('vAuth');
 }
@@ -259,7 +326,7 @@ $('#btnLogout').onclick = async () => { if (busy) return toast('Please wait unti
 /* ---------------- auth ---------------- */
 let mode = 'in';
 function setMode(m){ mode = m; $('#tabIn').classList.toggle('on', m==='in'); $('#tabUp').classList.toggle('on', m==='up');
-  $('#nameWrap').classList.toggle('hidden', m==='in'); $('#aGo').textContent = m==='in' ? 'Sign in' : 'Create account'; $('#aErr').textContent=''; }
+  $('#nameWrap').classList.toggle('hidden', m==='in'); $('#aNote').classList.toggle('hidden', m==='in'); $('#aGo').textContent = m==='in' ? 'Sign in' : 'Create account'; $('#aErr').textContent=''; }
 $('#tabIn').onclick = () => setMode('in'); $('#tabUp').onclick = () => setMode('up');
 $('#aPass').addEventListener('keydown', e => { if (e.key === 'Enter') $('#aGo').click(); });
 $('#aGo').onclick = async () => {
@@ -268,7 +335,7 @@ $('#aGo').onclick = async () => {
     const data = { email: $('#aEmail').value, password: $('#aPass').value };
     if (mode === 'up') data.name = $('#aName').value;
     const r = await api(mode === 'in' ? 'login' : 'signup', data);
-    token = r.token; store.set('ghs_token', token); store.set('ghs_name', r.name);
+    token = r.token; store.set('ghs_token', token); store.set('ghs_name', r.name); setAdmin(r.isAdmin);
     $('#aPass').value = '';
     signedIn(r.name);
   } catch (e) { $('#aErr').textContent = e.message; }
@@ -290,21 +357,81 @@ function chip(j){
   if (j.status === 'transcribing' && j.progress) label += ' ' + j.progress + '%';
   return `<span class="chip ${esc(j.status)}">${esc(label)}</span>`;
 }
-function renderJobs(){
-  const q = $('#q').value.trim().toLowerCase();
-  const list = jobsCache.filter(j => !q || (j.title + ' ' + j.preview).toLowerCase().includes(q));
-  if (!jobsCache.length) { $('#jobs').innerHTML = `<div class="card muted">No transcripts yet. Tap <b>Record</b> or <b>Upload</b> to start.</div>`; return; }
-  $('#jobs').innerHTML = list.map(j => {
-    const stuck = j.status === 'uploading' && j.source === 'live' && Date.now() - j.created > 3 * 60000;
+function jobCards(list, opts = {}){
+  return list.map(j => {
+    const stuck = j.canEdit && j.status === 'uploading' && j.source === 'live' && Date.now() - j.created > 3 * 60000;
+    const by = opts.showOwner && j.owner ? ' · ' + esc(j.owner) : '';
     return `<div class="card job" data-id="${esc(j.id)}">
-      <div class="row" style="justify-content:space-between"><div class="t">${esc(j.title)}</div>${chip(j)}</div>
-      <div class="muted small">${fmtDate(j.created)}${j.duration ? ' · ' + fmtTime(j.duration) : ''} · ${j.source === 'live' ? '🎙 Live' : '⬆ Upload'}</div>
+      <div class="row" style="justify-content:space-between"><div class="t">${esc(j.title)}</div>${j.status === 'done' ? (j.canEdit ? `<span class="share-badge">${SHARE_LABEL[j.share] || ''}</span>` : '') : chip(j)}</div>
+      <div class="muted small">${fmtDate(j.created)}${j.duration ? ' · ' + fmtTime(j.duration) : ''} · ${j.source === 'live' ? '🎙 Live' : '⬆ Upload'}${by}</div>
       ${j.preview ? `<div class="p">${esc(j.preview)}</div>` : ''}
       ${j.status === 'waiting' ? `<div class="muted small">Will be transcribed as soon as the transcriber computer is online.</div>` : ''}
       ${stuck ? `<button class="small" data-finish="${esc(j.id)}" style="margin-top:8px">Recording was interrupted — transcribe what was saved</button>` : ''}
     </div>`;
-  }).join('') || `<div class="card muted">No matches.</div>`;
+  }).join('');
 }
+function matches(j, q){ return !q || (j.title + ' ' + j.preview + ' ' + (j.owner || '') + ' ' + (j.ownerEmail || '')).toLowerCase().includes(q); }
+function renderJobs(){
+  const q = $('#q').value.trim().toLowerCase();
+  if (!jobsCache.length) { $('#jobs').innerHTML = `<div class="card muted">No transcripts yet. Tap <b>Record</b> or <b>Upload</b> to start.</div>`; return; }
+  $('#jobs').innerHTML = jobCards(jobsCache.filter(j => matches(j, q))) || `<div class="card muted">No matches.</div>`;
+}
+async function loadShared(){
+  try { sharedCache = (await api('listShared')).jobs; renderShared(); }
+  catch (e) { $('#sharedJobs').innerHTML = `<div class="card err">${esc(e.message)}</div>`; }
+}
+function renderShared(){
+  const q = $('#qs').value.trim().toLowerCase();
+  if (!sharedCache.length) { $('#sharedJobs').innerHTML = `<div class="card muted">Nothing has been shared yet.</div>`; return; }
+  $('#sharedJobs').innerHTML = jobCards(sharedCache.filter(j => matches(j, q)), { showOwner:true }) || `<div class="card muted">No matches.</div>`;
+}
+$('#qs').oninput = renderShared;
+$('#btnRefreshS').onclick = loadShared;
+$('#sharedJobs').onclick = e => { const c = e.target.closest('.job'); if (c) openJob(c.dataset.id); };
+
+/* ---------------- admin ---------------- */
+let admTab = 'u';
+$('#admU').onclick = () => { admTab = 'u'; loadAdmin(); };
+$('#admT').onclick = () => { admTab = 't'; loadAdmin(); };
+async function loadAdmin(){
+  $('#admU').classList.toggle('on', admTab === 'u'); $('#admT').classList.toggle('on', admTab === 't');
+  $('#admUsers').classList.toggle('hidden', admTab !== 'u'); $('#admJobs').classList.toggle('hidden', admTab !== 't');
+  try {
+    if (admTab === 'u') { usersCache = (await api('adminUsers')).users; renderUsers(); }
+    else { adminJobsCache = (await api('adminJobs')).jobs; renderAllJobs(); }
+  } catch (e) { toast(e.message); }
+}
+function renderUsers(){
+  const q = $('#qu').value.trim().toLowerCase();
+  const total = usersCache.reduce((a, u) => a + u.transcripts, 0), secs = usersCache.reduce((a, u) => a + u.seconds, 0);
+  const active = usersCache.filter(u => u.lastUpload > Date.now() - 30 * 864e5).length;
+  $('#admStats').innerHTML = `<span class="stat"><b>${usersCache.length}</b><span class="muted small">Users</span></span>
+    <span class="stat"><b>${active}</b><span class="muted small">Active (30 days)</span></span>
+    <span class="stat"><b>${total}</b><span class="muted small">Transcripts</span></span>
+    <span class="stat"><b>${Math.round(secs / 360) / 10}</b><span class="muted small">Hours of audio</span></span>`;
+  $('#userRows').innerHTML = usersCache.filter(u => !q || (u.name + ' ' + u.email).toLowerCase().includes(q)).map(u => `
+    <tr style="${u.disabled ? 'opacity:.5' : ''}">
+      <td><b>${esc(u.name)}</b>${u.isAdmin ? '<span class="tag">Admin</span>' : ''}${u.disabled ? '<span class="tag">Off</span>' : ''}<br><span class="muted small">${esc(u.email)}<br>Joined ${new Date(u.created).toLocaleDateString([], {month:'short',day:'numeric',year:'numeric'})}</span></td>
+      <td class="small">${u.transcripts}${u.seconds ? ' · ' + fmtTime(u.seconds) : ''}${u.transcripts ? `<br><a href="#" data-see="${esc(u.email)}">View</a>` : ''}</td>
+      <td>${u.isAdmin ? '' : `<button class="small ${u.disabled ? '' : 'danger'}" data-toggle="${esc(u.email)}" data-off="${u.disabled ? '0' : '1'}">${u.disabled ? 'Turn on' : 'Turn off'}</button>`}</td>
+    </tr>`).join('') || `<tr><td colspan="3" class="muted">No users.</td></tr>`;
+}
+$('#qu').oninput = renderUsers;
+$('#userRows').onclick = async e => {
+  const see = e.target.closest('[data-see]');
+  if (see) { e.preventDefault(); admTab = 't'; $('#qa').value = see.dataset.see; loadAdmin(); return; }
+  const t = e.target.closest('[data-toggle]'); if (!t) return;
+  const off = t.dataset.off === '1';
+  if (off && !confirm('Turn off this account? They will be signed out and cannot sign in until you turn it back on.')) return;
+  t.disabled = true;
+  try { await api('adminSetUser', { email: t.dataset.toggle, disabled: off }); loadAdmin(); } catch (err) { toast(err.message); t.disabled = false; }
+};
+function renderAllJobs(){
+  const q = $('#qa').value.trim().toLowerCase();
+  $('#allJobs').innerHTML = jobCards(adminJobsCache.filter(j => matches(j, q)), { showOwner:true }) || `<div class="card muted">No transcripts.</div>`;
+}
+$('#qa').oninput = renderAllJobs;
+$('#allJobs').onclick = e => { const c = e.target.closest('.job'); if (c) openJob(c.dataset.id); };
 $('#q').oninput = renderJobs;
 $('#btnRefresh').onclick = loadJobs;
 $('#jobs').onclick = async e => {
@@ -319,14 +446,16 @@ $('#jobs').onclick = async e => {
 };
 
 /* ---------------- detail ---------------- */
-async function openJob(id){
+async function openJob(id, publicToken){
   show('vDetail');
+  $('#pubBar').classList.toggle('hidden', !publicToken); $('#btnBack').classList.toggle('hidden', !!publicToken);
+  $('#shareBox').classList.add('hidden');
   $('#dSummaryCard').classList.add('hidden'); $('#dTransCard').classList.add('hidden');
   $('#dTitle').value = 'Loading…'; $('#dMeta').textContent = ''; $('#dStatus').innerHTML = '';
   try {
-    const r = await api('getJob', { jobId: id });
-    current = r; renderDetail();
-    if (['uploading','waiting','transcribing'].includes(r.job.status)) {
+    const r = publicToken ? await api('getPublic', { s: publicToken }) : await api('getJob', { jobId: id });
+    current = r; current.publicMode = !!publicToken; renderDetail();
+    if (!publicToken && ['uploading','waiting','transcribing'].includes(r.job.status)) {
       pollTimer = setTimeout(() => { if (!$('#vDetail').classList.contains('hidden') && current?.job.id === id) openJob(id); }, 15000);
     }
   } catch (e) { $('#dTitle').value = ''; $('#dStatus').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
@@ -334,7 +463,10 @@ async function openJob(id){
 function renderDetail(){
   const { job, result } = current;
   $('#dTitle').value = job.title;
-  $('#dMeta').textContent = `${fmtDate(job.created)}${job.duration ? ' · ' + fmtTime(job.duration) : ''} · ${LANG[job.language] || job.language}`;
+  $('#dTitle').readOnly = !job.canEdit;
+  $('#btnDel').classList.toggle('hidden', !job.canEdit);
+  $('#dMeta').textContent = `${fmtDate(job.created)}${job.duration ? ' · ' + fmtTime(job.duration) : ''} · ${LANG[job.language] || job.language}${job.owner && !job.isMine ? ' · by ' + job.owner : ''}`;
+  renderShare();
   let st = `<div style="margin-top:10px">${chip(job)}</div>`;
   if (job.status === 'transcribing') st += `<div class="bar"><i style="width:${job.progress}%"></i></div>`;
   if (job.status === 'waiting') st += `<div class="muted small" style="margin-top:6px">In line. It will start automatically when the transcriber computer is online.</div>`;
@@ -366,9 +498,35 @@ function renderTranscript(){
   $('#dTrans').innerHTML = rows.join('') || `<div class="muted">${segs.length ? 'No matches.' : 'No speech was found in this audio.'}</div>`;
 }
 $('#dFind').oninput = renderTranscript;
-$('#btnBack').onclick = () => show('vList');
+$('#btnBack').onclick = () => show(lastList);
+function renderShare(){
+  const job = current.job;
+  if (!job.canEdit || current.publicMode) { $('#shareBox').classList.add('hidden'); return; }
+  $('#shareBox').classList.remove('hidden');
+  document.querySelectorAll('#shareSeg button').forEach(b => b.classList.toggle('on', b.dataset.s === job.share));
+  $('#shareHint').textContent = {
+    private: 'Only you' + (job.isMine ? '' : ' (the owner)') + ' and the admins can see it.',
+    members: 'Everyone with a GH Scribe account can find it in the Shared tab.',
+    public: 'Anyone with the link can read it, even without an account. It also shows in the Shared tab.',
+  }[job.share] || '';
+  const pub = job.share === 'public' && job.shareToken;
+  $('#linkRow').classList.toggle('hidden', !pub);
+  if (pub) $('#shareLink').value = SITE + '?s=' + job.shareToken;
+}
+$('#shareSeg').onclick = async e => {
+  const b = e.target.closest('button[data-s]'); if (!b || !current) return;
+  const prev = current.job.share; current.job.share = b.dataset.s; renderShare();
+  try { const r = await api('setShare', { jobId: current.job.id, share: b.dataset.s }); current.job.shareToken = r.shareToken; renderShare(); toast('Sharing updated'); }
+  catch (err) { current.job.share = prev; renderShare(); toast(err.message); }
+};
+$('#btnCopyLink').onclick = async () => {
+  const link = $('#shareLink').value;
+  if (navigator.share && /Android|iPhone|iPad/i.test(navigator.userAgent)) { try { await navigator.share({ title: current.job.title, url: link }); return; } catch(e){} }
+  try { await navigator.clipboard.writeText(link); toast('Link copied'); } catch(e) { $('#shareLink').select(); toast('Press Ctrl+C to copy'); }
+};
+$('#btnJoin').onclick = () => { history.replaceState(null, '', SITE); token ? signedIn(store.get('ghs_name') || '') : show('vAuth'); $('#tabs').classList.toggle('hidden', !token); };
 $('#dTitle').onchange = async () => {
-  if (!current) return;
+  if (!current || !current.job.canEdit) return;
   try { await api('renameJob', { jobId: current.job.id, title: $('#dTitle').value }); current.job.title = $('#dTitle').value; toast('Renamed'); }
   catch (e) { toast(e.message); }
 };
@@ -390,7 +548,7 @@ $('#btnTxt').onclick = () => {
 };
 $('#btnDel').onclick = async () => {
   if (!current || !confirm('Delete this transcript and its audio?')) return;
-  try { await api('deleteJob', { jobId: current.job.id }); toast('Deleted'); show('vList'); } catch (e) { toast(e.message); }
+  try { await api('deleteJob', { jobId: current.job.id }); toast('Deleted'); show(lastList); } catch (e) { toast(e.message); }
 };
 
 /* ---------------- upload ---------------- */
@@ -411,7 +569,7 @@ async function uploadFile(file){
     const ext = (file.name.split('.').pop() || 'bin').toLowerCase().slice(0,5);
     const title = $('#uTitle').value.trim() || file.name.replace(/\.[^.]+$/, '');
     prog('Starting…', 0);
-    const { jobId } = await retry(() => api('createJob', { title, source:'upload', mime:file.type, ext, language:$('#uLang').value }));
+    const { jobId } = await retry(() => api('createJob', { title, source:'upload', mime:file.type, ext, language:$('#uLang').value, share:$('#uShare').value }));
     for (let i = 0; i < parts; i++) {
       const data = await blobToBase64(file.slice(i * PART_SIZE, (i + 1) * PART_SIZE));
       await retry(() => api('uploadPart', { jobId, index:i, data }));
@@ -459,7 +617,7 @@ async function startRec(){
   const ext = type.includes('mp4') ? 'm4a' : type.includes('ogg') ? 'ogg' : 'webm';
   const title = $('#rTitle').value.trim() || 'Recording ' + new Date().toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
   let jobId;
-  try { ({ jobId } = await retry(() => api('createJob', { title, source:'live', mime:type, ext, language:$('#rLang').value }))); }
+  try { ({ jobId } = await retry(() => api('createJob', { title, source:'live', mime:type, ext, language:$('#rLang').value, share:$('#rShare').value }))); }
   catch (e) { stream.getTracks().forEach(t => t.stop()); return toast(e.message); }
 
   busy = true;
@@ -554,9 +712,11 @@ window.addEventListener('beforeunload', e => { if (busy) { e.preventDefault(); e
 
 /* ---------------- start ---------------- */
 (async () => {
+  const pub = new URLSearchParams(location.search).get('s');
+  if (pub) { $('#tabs').classList.add('hidden'); return openJob(null, pub); }
   if (!token) return show('vAuth');
   signedIn(store.get('ghs_name') || '');
-  try { const me = await api('me'); $('#who').textContent = me.name; store.set('ghs_name', me.name); } catch (e) {}
+  try { const me = await api('me'); $('#who').textContent = me.name; store.set('ghs_name', me.name); setAdmin(me.isAdmin); } catch (e) {}
 })();
 </script>
 </body>
