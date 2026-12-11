@@ -148,7 +148,8 @@
       <div class="card" id="admStats"></div>
       <div class="card" style="overflow-x:auto">
         <input id="qu" placeholder="Search users…" style="margin-bottom:8px">
-        <table class="users"><thead><tr><th>User</th><th>Transcripts</th><th></th></tr></thead><tbody id="userRows"></tbody></table>
+        <table class="users"><thead><tr><th>User</th><th>Transcripts</th><th>Role</th></tr></thead><tbody id="userRows"></tbody></table>
+        <div class="muted small" style="margin-top:10px;line-height:1.7"><b>Admin</b> – everything, including users and roles · <b>Editor</b> – manage all transcripts · <b>Member</b> – record and upload their own · <b>Viewer</b> – listen and export only</div>
       </div>
     </div>
     <div id="admJobs" class="hidden">
@@ -293,7 +294,9 @@ let busy = false;            // recording or uploading
 let jobsCache = [];
 let pollTimer = null;
 let current = null;          // {job, result, publicMode}
-let isAdmin = store.get('ghs_admin') === '1';
+let myRole = store.get('ghs_role') || 'member';
+const ROLE_LABEL = { admin:'Admin', editor:'Editor', member:'Member', viewer:'Viewer' };
+const ROLE_HELP = { admin:'Everything, including users and roles', editor:'Manage all transcripts', member:'Record and upload their own', viewer:'Listen and export only' };
 let lastList = 'vList';
 let sharedCache = [], adminJobsCache = [], usersCache = [];
 const SHARE_LABEL = { private:'🔒 Only me', members:'👥 Members', public:'🌐 Public link' };
@@ -344,16 +347,24 @@ document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => {
   show(b.dataset.v);
 });
 
-function setAdmin(v){ isAdmin = !!v; store.set('ghs_admin', isAdmin ? '1' : '0'); $('#navAdmin').classList.toggle('hidden', !isAdmin); }
+function setRole(r){
+  myRole = ROLE_LABEL[r] ? r : 'member'; store.set('ghs_role', myRole);
+  const editor = myRole === 'admin' || myRole === 'editor';
+  $('#navAdmin').classList.toggle('hidden', !editor);
+  $('#navAdmin').textContent = myRole === 'admin' ? '⚙ Admin' : '⚙ Manage';
+  document.querySelectorAll('#tabs [data-v=vRecord], #tabs [data-v=vUpload]').forEach(b => b.classList.toggle('hidden', myRole === 'viewer'));
+  $('#admU').classList.toggle('hidden', myRole !== 'admin');
+  if (myRole !== 'admin') admTab = 't'; else if (!admChosen) admTab = 'u';
+}
 function signedIn(name){
   $('#who').textContent = name || '';
-  setAdmin(isAdmin);
+  setRole(myRole);
   $('#btnLogout').classList.remove('hidden');
   $('#tabs').classList.remove('hidden');
   show('vList');
 }
 function signedOut(){
-  token = null; store.del('ghs_token'); store.del('ghs_name'); setAdmin(false);
+  token = null; store.del('ghs_token'); store.del('ghs_name'); store.del('ghs_role');
   $('#who').textContent = ''; $('#btnLogout').classList.add('hidden'); $('#tabs').classList.add('hidden');
   show('vAuth');
 }
@@ -371,7 +382,7 @@ $('#aGo').onclick = async () => {
     const data = { email: $('#aEmail').value, password: $('#aPass').value };
     if (mode === 'up') data.name = $('#aName').value;
     const r = await api(mode === 'in' ? 'login' : 'signup', data);
-    token = r.token; store.set('ghs_token', token); store.set('ghs_name', r.name); setAdmin(r.isAdmin);
+    token = r.token; store.set('ghs_token', token); store.set('ghs_name', r.name); setRole(r.role);
     $('#aPass').value = '';
     signedIn(r.name);
   } catch (e) { $('#aErr').textContent = e.message; }
@@ -426,9 +437,9 @@ $('#btnRefreshS').onclick = loadShared;
 $('#sharedJobs').onclick = e => { const c = e.target.closest('.job'); if (c) openJob(c.dataset.id); };
 
 /* ---------------- admin ---------------- */
-let admTab = 'u';
-$('#admU').onclick = () => { admTab = 'u'; loadAdmin(); };
-$('#admT').onclick = () => { admTab = 't'; loadAdmin(); };
+var admTab = 'u', admChosen = false;
+$('#admU').onclick = () => { admTab = 'u'; admChosen = true; loadAdmin(); };
+$('#admT').onclick = () => { admTab = 't'; admChosen = true; loadAdmin(); };
 async function loadAdmin(){
   $('#admU').classList.toggle('on', admTab === 'u'); $('#admT').classList.toggle('on', admTab === 't');
   $('#admUsers').classList.toggle('hidden', admTab !== 'u'); $('#admJobs').classList.toggle('hidden', admTab !== 't');
@@ -444,18 +455,32 @@ function renderUsers(){
   $('#admStats').innerHTML = `<span class="stat"><b>${usersCache.length}</b><span class="muted small">Users</span></span>
     <span class="stat"><b>${active}</b><span class="muted small">Active (30 days)</span></span>
     <span class="stat"><b>${total}</b><span class="muted small">Transcripts</span></span>
-    <span class="stat"><b>${Math.round(secs / 360) / 10}</b><span class="muted small">Hours of audio</span></span>`;
+    <span class="stat"><b>${Math.round(secs / 360) / 10}</b><span class="muted small">Hours of audio</span></span>
+    <div class="muted small" style="margin-top:8px">${['admin','editor','member','viewer'].map(r => `${ROLE_LABEL[r]}s: <b>${usersCache.filter(u => u.role === r).length}</b>`).join(' · ')}</div>`;
   $('#userRows').innerHTML = usersCache.filter(u => !q || (u.name + ' ' + u.email).toLowerCase().includes(q)).map(u => `
     <tr style="${u.disabled ? 'opacity:.5' : ''}">
-      <td><b>${esc(u.name)}</b>${u.isAdmin ? '<span class="tag">Admin</span>' : ''}${u.disabled ? '<span class="tag">Off</span>' : ''}<br><span class="muted small">${esc(u.email)}<br>Joined ${new Date(u.created).toLocaleDateString([], {month:'short',day:'numeric',year:'numeric'})}</span></td>
+      <td><b>${esc(u.name)}</b>${u.disabled ? '<span class="tag">Off</span>' : ''}<br><span class="muted small">${esc(u.email)}<br>Joined ${new Date(u.created).toLocaleDateString([], {month:'short',day:'numeric',year:'numeric'})}</span></td>
       <td class="small">${u.transcripts}${u.seconds ? ' · ' + fmtTime(u.seconds) : ''}${u.transcripts ? `<br><a href="#" data-see="${esc(u.email)}">View</a>` : ''}</td>
-      <td>${u.isAdmin ? '' : `<button class="small ${u.disabled ? '' : 'danger'}" data-toggle="${esc(u.email)}" data-off="${u.disabled ? '0' : '1'}">${u.disabled ? 'Turn on' : 'Turn off'}</button>`}</td>
+      <td style="min-width:112px">${u.fixed ? '<span class="tag">Admin (owner)</span>' : `
+        <select data-role="${esc(u.email)}" style="padding:6px 8px;font-size:13px" title="${esc(ROLE_HELP[u.role] || '')}">
+          ${['admin','editor','member','viewer'].map(r => `<option value="${r}"${u.role === r ? ' selected' : ''}>${ROLE_LABEL[r]}</option>`).join('')}
+        </select>
+        <button class="small ${u.disabled ? '' : 'danger'}" style="padding:4px 0;margin-top:4px" data-toggle="${esc(u.email)}" data-off="${u.disabled ? '0' : '1'}">${u.disabled ? 'Turn on' : 'Turn off'}</button>`}</td>
     </tr>`).join('') || `<tr><td colspan="3" class="muted">No users.</td></tr>`;
 }
 $('#qu').oninput = renderUsers;
+$('#userRows').onchange = async e => {
+  const sel = e.target.closest('[data-role]'); if (!sel) return;
+  const u = usersCache.find(x => x.email === sel.dataset.role), prev = u.role;
+  if (sel.value === 'admin' && !confirm(`Make ${u.name} an Admin? Admins can manage all users and transcripts.`)) { sel.value = prev; return; }
+  sel.disabled = true;
+  try { await api('adminSetRole', { email: u.email, role: sel.value }); u.role = sel.value; toast(`${u.name} is now ${ROLE_LABEL[sel.value]}`); renderUsers(); }
+  catch (err) { sel.value = prev; toast(err.message); }
+  sel.disabled = false;
+};
 $('#userRows').onclick = async e => {
   const see = e.target.closest('[data-see]');
-  if (see) { e.preventDefault(); admTab = 't'; $('#qa').value = see.dataset.see; loadAdmin(); return; }
+  if (see) { e.preventDefault(); admTab = 't'; admChosen = true; $('#qa').value = see.dataset.see; loadAdmin(); return; }
   const t = e.target.closest('[data-toggle]'); if (!t) return;
   const off = t.dataset.off === '1';
   if (off && !confirm('Turn off this account? They will be signed out and cannot sign in until you turn it back on.')) return;
@@ -981,7 +1006,7 @@ window.addEventListener('beforeunload', e => { if (busy) { e.preventDefault(); e
   if (pub) { $('#tabs').classList.add('hidden'); return openJob(null, pub); }
   if (!token) return show('vAuth');
   signedIn(store.get('ghs_name') || '');
-  try { const me = await api('me'); $('#who').textContent = me.name; store.set('ghs_name', me.name); setAdmin(me.isAdmin); } catch (e) {}
+  try { const me = await api('me'); $('#who').textContent = me.name; store.set('ghs_name', me.name); setRole(me.role); } catch (e) {}
 })();
 </script>
 </body>
