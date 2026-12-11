@@ -169,15 +169,30 @@ nav#tabs .recbig{width:58px;height:58px;min-width:58px;border-radius:50%;backgro
 .prow2 input{width:auto}
 .studio .st-status{margin-top:10px}
 .studio .bar{background:var(--studio-line)} .studio .bar>i{background:var(--amber)}
-.dtabs{display:flex;gap:22px;margin:16px 4px 0;border-bottom:1px solid var(--line)}
-.dtabs button{padding:10px 0;color:var(--muted)}
+.dtabs{display:flex;gap:20px;margin:16px 4px 0;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+.dtabs::-webkit-scrollbar{display:none}
+.dtabs button{padding:10px 0;color:var(--muted);white-space:nowrap;flex:none}
 .dtabs button.on{color:var(--ink);font-weight:600;box-shadow:inset 0 -2px 0 var(--accent)}
 .dgrid{display:block}
 @media (max-width:1023px){
-  #vDetail.t-trans [data-p=notes],#vDetail.t-trans [data-p=more],
-  #vDetail.t-notes [data-p=trans],#vDetail.t-notes [data-p=more],
-  #vDetail.t-more [data-p=trans],#vDetail.t-more [data-p=notes]{display:none}
+  #vDetail:not(.t-trans) [data-p=trans],#vDetail:not(.t-notes) [data-p=notes],
+  #vDetail:not(.t-mine) [data-p=mine],#vDetail:not(.t-more) [data-p=more]{display:none}
+  #vDetail.typing .studio .prow2,#vDetail.typing .studio .st-meta,#vDetail.typing .studio .kicker{display:none}
+  #vDetail.typing .studio{padding-top:12px;padding-bottom:10px}
+  #pad{min-height:42vh}
 }
+/* my notepad */
+.padcard h3{margin:0}
+#pad{display:block;width:100%;min-height:220px;max-height:60vh;margin-top:10px;font-family:var(--read);font-size:16.5px;line-height:1.6;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;resize:vertical}
+#pad:focus{outline:2px solid color-mix(in srgb,var(--accent) 40%,transparent);outline-offset:0;border-color:var(--accent)}
+.padstate{font-family:var(--mono);font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--faint)}
+.padstate.err{color:var(--danger)}
+.jumps{display:flex;flex-direction:column;gap:2px;margin-top:10px}
+.jumps button{display:flex;gap:10px;align-items:baseline;text-align:left;padding:6px 8px;border-radius:8px;font-size:13.5px;color:var(--ink)}
+.jumps button:hover{background:var(--card)}
+.jumps b{font-family:var(--mono);font-size:11px;font-weight:500;color:var(--accent);flex:none}
+.jumps span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted)}
+.noted{display:inline-flex;color:var(--accent)}
 @media (min-width:1024px){
   .dgrid{display:grid;grid-template-columns:minmax(0,1fr) 360px;align-items:start}
   .dside{position:sticky;top:0;max-height:100vh;overflow:auto;background:var(--panel);border-left:1px solid var(--line);min-height:calc(100vh - 170px)}
@@ -378,7 +393,7 @@ table.users th{color:var(--muted);font-weight:500;font-size:12px}
             </div>
           </div>
         </div>
-        <div class="dtabs phone-only" id="dTabs"><button data-t="trans" class="on">Transcript</button><button data-t="notes">Notes</button><button data-t="more">Share &amp; export</button></div>
+        <div class="dtabs phone-only" id="dTabs"><button data-t="trans" class="on">Transcript</button><button data-t="notes">Notes</button><button data-t="mine">My notes</button><button data-t="more">Share &amp; export</button></div>
         <div class="dgrid">
           <div data-p="trans" id="dTransCard">
             <div class="transhead"><h3 id="dTransH" style="margin:0">Transcript</h3><span class="spacer"></span><button class="btn sm hidden" id="btnEdit">Edit text</button></div>
@@ -391,6 +406,16 @@ table.users th{color:var(--muted);font-weight:500;font-size:12px}
             <div id="dTrans"></div>
           </div>
           <aside class="dside">
+            <div class="dpanel padcard hidden" data-p="mine" id="padCard">
+              <div class="row" style="flex-wrap:nowrap"><h3>My notepad</h3><span class="padstate" id="padState"></span><span class="spacer"></span>
+                <button class="btn sm" id="padTime" title="Add the current time (Alt+T)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>+ Time</button></div>
+              <div class="tiny muted" style="margin-top:4px">Only you can see these. They save by themselves.</div>
+              <textarea id="pad" placeholder="Type your notes while you listen…&#10;&#10;Tap + Time to mark the moment, then tap the time later to hear it again." aria-label="My notepad" spellcheck="true"></textarea>
+              <div class="jumps" id="padJumps"></div>
+              <div class="row" style="margin-top:10px;gap:8px">
+                <label class="row small muted" style="gap:6px"><input type="checkbox" id="padAuto" style="width:auto"> Add the time to each new line</label>
+                <span class="spacer"></span><button class="btn sm ghost" id="padCopy">Copy</button><button class="btn sm ghost" id="padDl">Download</button></div>
+            </div>
             <div class="dpanel notes hidden" data-p="notes" id="dSummaryCard">
               <div class="row"><h3 style="margin:0" id="dSumH">Notes</h3><span class="spacer"></span>
                 <span class="row hidden" id="redoRow" style="gap:6px"><select id="redoKind" style="width:auto;padding:6px 8px;font-size:13px" aria-label="Notes style"><option value="sermon">Sermon notes</option><option value="meeting">Meeting notes</option><option value="general">Summary</option></select><button class="btn sm" id="btnRedoSum">↻ Redo</button></span></div>
@@ -582,6 +607,7 @@ let current = null;          // {job, result, publicMode}
 let myRole = store.get('ghs_role') || 'member';
 let myAi = store.get('ghs_ai') === '1', myNotify = store.get('ghs_notify') !== '0';
 let libTab = 'mine', libQuery = '', curView = '', lastList = 'vLib';
+let noted = new Set();   // recordings that have my notes
 const ROLE_LABEL = { admin:'Admin', editor:'Editor', member:'Member', viewer:'Viewer' };
 const ROLE_HELP = { admin:'Everything, including users and roles', editor:'Manage all transcripts', member:'Record and upload their own', viewer:'Listen and export only' };
 const SITE = location.origin + location.pathname;
@@ -662,7 +688,7 @@ function show(id){
   if (id === 'vAdmin') loadAdmin();
   if (id === 'vMe') renderMe();
   if (id === 'vHome') renderHome();
-  if (id !== 'vDetail') markSelected(null);
+  if (id !== 'vDetail') { markSelected(null); flushPad(); }
   window.scrollTo(0,0);
 }
 $('#tabs').onclick = e => {
@@ -708,9 +734,11 @@ function signedIn(name){
 function signedOut(){
   token = null; ['ghs_token','ghs_c_mine','ghs_c_shared','ghs_name','ghs_role','ghs_email'].forEach(k => store.del(k));
   jobsCache = []; sharedCache = []; detailCache.clear(); clearInterval(statusTimer);
+  noted.clear(); pad.id = null; pad.saved = ''; padBox.value = '';
+  try { Object.keys(localStorage).filter(k => k.startsWith('ghs_pad_') && k !== 'ghs_pad_auto').forEach(k => localStorage.removeItem(k)); } catch (e) {}
   $('#shell').classList.add('hidden'); $('#tabs').classList.add('hidden'); $('#vAuth').classList.remove('hidden');
 }
-$('#btnLogout').onclick = async () => { if (busy) return toast('Please wait until the upload finishes.'); try { await api('logout'); } catch(e){} signedOut(); };
+$('#btnLogout').onclick = async () => { if (busy) return toast('Please wait until the upload finishes.'); try { await flushPad(); await api('logout'); } catch(e){} signedOut(); };
 $('#acctBtn').onclick = () => show('vMe');
 $('#admBtn').onclick = () => show('vAdmin');
 
@@ -758,8 +786,9 @@ async function loadJobs(both){
   try {
     if (tab === 'mine' || both) {
       const r = await api('listJobs'); jobsCache = r.jobs; cacheSet('mine', r.jobs); updateLaptop(r.laptop);
+      (r.noted || []).forEach(id => noted.add(id));
     }
-    if (tab === 'shared') { sharedCache = (await api('listShared')).jobs; cacheSet('shared', sharedCache); }
+    if (tab === 'shared') { const r = await api('listShared'); sharedCache = r.jobs; cacheSet('shared', sharedCache); (r.noted || []).forEach(id => noted.add(id)); }
     renderLib();
     clearTimeout(libTimer);
     if (jobsCache.some(j => PENDING.includes(j.status) || j.task)) libTimer = setTimeout(() => { if (token) loadJobs(); }, 15000);
@@ -777,7 +806,7 @@ function jobCards(list, opts = {}){
     const meta = [KIND_LABEL[j.kind] || SRC_LABEL[j.source] || '', shortDate(j.created), j.duration ? fmtTime(j.duration) : ''].filter(Boolean).join(' · ');
     const extra = j.status !== 'done' || j.task ? chip(j) : (opts.showOwner && j.owner ? `<span>· ${esc(j.owner)}</span>` : (j.canEdit && !opts.compact ? `<span>· ${SHARE_LABEL[j.share] || ''}</span>` : ''));
     return `<div><button class="job${current && current.job && current.job.id === j.id && curView === 'vDetail' ? ' sel' : ''}" data-id="${esc(j.id)}">
-      <div class="jmeta">${esc(meta)} ${extra}</div>
+      <div class="jmeta">${esc(meta)} ${extra}${noted.has(j.id) ? '<span class="noted" title="You have notes on this"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg></span>' : ''}</div>
       <div class="jtitle">${esc(j.title)}</div>
       ${!opts.compact && j.preview ? `<div class="jprev">${esc(j.preview)}</div>` : ''}
       ${j.status === 'waiting' && !opts.compact ? `<div class="tiny muted" style="margin-top:4px">Will be transcribed as soon as the laptop is online.</div>` : ''}
@@ -943,9 +972,10 @@ async function refreshMe(){
 
 /* ---------------- detail ---------------- */
 const detailCache = new Map();   // transcripts opened this visit open instantly next time
-function setDTab(t){ $('#vDetail').classList.remove('t-trans','t-notes','t-more'); $('#vDetail').classList.add('t-' + t); $$('#dTabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t)); }
+function setDTab(t){ $('#vDetail').classList.remove('t-trans','t-notes','t-mine','t-more'); $('#vDetail').classList.add('t-' + t); $$('#dTabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t)); }
 $('#dTabs').onclick = e => { const b = e.target.closest('[data-t]'); if (b) setDTab(b.dataset.t); };
 async function openJob(id, publicToken){
+  await flushPad();
   show('vDetail'); setDTab('trans');
   resetPlayer(); markSelected(id);
   const cached = !publicToken && detailCache.get(id);
@@ -955,6 +985,7 @@ async function openJob(id, publicToken){
     try {
       const r = await api('getJob', { jobId: id });
       if (current !== cached) return;  // user moved on
+      cached.note = r.note; padFromServer(id, r.note);
       if (r.job.updated !== cached.job.updated || r.job.status !== cached.job.status || r.job.share !== cached.job.share || r.job.title !== cached.job.title) {
         current = r; current.publicMode = false;
         if (r.job.status === 'done') detailCache.set(id, r); else detailCache.delete(id);
@@ -993,6 +1024,7 @@ function summarySections(s){
 function fitTitle(){ const t = $('#dTitle'); t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; }
 function renderDetail(){
   const { job, result } = current;
+  setupPad();
   $('#dTitle').value = job.title; $('#dTitle').readOnly = !job.canEdit; fitTitle();
   $('#dKicker').textContent = [KIND_LABEL[job.kind] || SRC_LABEL[job.source] || '', new Date(job.created).toLocaleDateString([], { month:'short', day:'numeric', year:'numeric' })].filter(Boolean).join(' · ');
   $('#dMeta').textContent = [job.duration ? fmtTime(job.duration) : '', LANG[job.language] || job.language, job.owner && !job.isMine ? 'by ' + job.owner : ''].filter(Boolean).join(' · ');
@@ -1064,6 +1096,125 @@ $('#dTitle').onchange = async () => {
   try { await api('renameJob', { jobId: current.job.id, title }); current.job.title = title; detailCache.delete(current.job.id); toast('Renamed'); loadJobs(); }
   catch (e) { toast(e.message); }
 };
+
+/* ---------------- my notepad (private, saved per recording) ---------------- */
+const padBox = $('#pad');
+const pad = { id: null, saved: '', timer: null, retry: null, busy: null };
+const padDraftKey = id => 'ghs_pad_' + id;
+function padState(text, err){ const e = $('#padState'); e.textContent = text; e.classList.toggle('err', !!err); }
+function savedAt(t){ return t ? 'Saved ' + new Date(t).toLocaleTimeString([], { hour:'numeric', minute:'2-digit' }) : ''; }
+function setupPad(){
+  const show = !!current && !current.publicMode && !!current.job;
+  $('#padCard').classList.toggle('hidden', !show);
+  $$('#dTabs [data-t=mine]').forEach(b => b.classList.toggle('hidden', !show));
+  if (!show || pad.id === current.job.id) return;
+  pad.id = current.job.id;
+  const note = current.note || { text:'', updated:0 };
+  let text = note.text || '', state = savedAt(note.updated);
+  try {  // a draft that never reached the server (closed tab, no signal) wins if it is newer
+    const d = JSON.parse(store.get(padDraftKey(pad.id)) || 'null');
+    if (d && d.text !== text && d.t > (note.updated || 0)) { text = d.text; state = 'Not saved yet'; setTimeout(savePad, 300); }
+    else if (d) store.del(padDraftKey(pad.id));
+  } catch (e) {}
+  pad.saved = note.text || '';
+  padBox.value = text; padState(state); renderJumps();
+}
+function padFromServer(id, note){
+  if (!note || pad.id !== id || padBox.value !== pad.saved || note.text === pad.saved) return;
+  pad.saved = padBox.value = note.text; padState(savedAt(note.updated)); renderJumps();  // changed on another device
+}
+function padChanged(){
+  if (!pad.id) return;
+  store.set(padDraftKey(pad.id), JSON.stringify({ text: padBox.value, t: Date.now() }));
+  padState(padBox.value === pad.saved ? savedAt(current?.note?.updated) : 'Typing…');
+  clearTimeout(pad.timer); pad.timer = setTimeout(savePad, 1500);
+  renderJumps();
+}
+async function savePad(){
+  clearTimeout(pad.timer); clearTimeout(pad.retry);
+  const id = pad.id, text = padBox.value;
+  if (!id || !token) return;
+  if (text === pad.saved) { store.del(padDraftKey(id)); return; }
+  if (pad.busy) { await pad.busy; if (pad.id === id && padBox.value !== pad.saved) return savePad(); return; }
+  padState('Saving…');
+  pad.busy = (async () => {
+    try {
+      const r = await api('saveNote', { jobId: id, text });
+      if (pad.id === id) pad.saved = text;
+      const note = { text, updated: r.updated };
+      if (current && current.job && current.job.id === id) current.note = note;
+      const c = detailCache.get(id); if (c) c.note = note;
+      if (text.trim()) noted.add(id); else noted.delete(id);
+      try { const d = JSON.parse(store.get(padDraftKey(id)) || 'null'); if (d && d.text === text) store.del(padDraftKey(id)); } catch (e) {}
+      if (pad.id === id && padBox.value === text) padState(savedAt(r.updated));
+      renderLib();
+    } catch (e) {
+      if (pad.id === id) { padState('Not saved — trying again', true); pad.retry = setTimeout(savePad, 10000); }
+      if (/too long/i.test(e.message)) toast(e.message);
+    } finally { pad.busy = null; }
+  })();
+  return pad.busy;
+}
+async function flushPad(){ if (pad.id && padBox.value !== pad.saved) await savePad(); }
+function nowSec(){
+  if (audioUrl && aud.currentTime) return aud.currentTime;
+  const segs = current?.result?.segments || [];
+  return activeSeg >= 0 && segs[activeSeg] ? segs[activeSeg].start : 0;
+}
+function insertPad(str){
+  padBox.focus();
+  const a = padBox.selectionStart, b = padBox.selectionEnd, v = padBox.value;
+  padBox.value = v.slice(0, a) + str + v.slice(b);
+  padBox.selectionStart = padBox.selectionEnd = a + str.length;
+  padChanged();
+}
+function stamp(){ return '[' + fmtTime(nowSec()) + '] '; }
+function addTime(){
+  const a = padBox.selectionStart, v = padBox.value;
+  insertPad((a > 0 && v[a - 1] !== '\n' ? '\n' : '') + stamp());
+}
+const TS_RE = /\[(?:(\d{1,2}):)?(\d{1,2}):(\d{2})\]/;
+function renderJumps(){
+  const lines = padBox.value.split('\n').map(l => [l, l.match(TS_RE)]).filter(x => x[1]);
+  const can = !!(current && (current.job.audioParts || current.result?.segments));
+  $('#padJumps').innerHTML = can && lines.length ? '<div class="tiny muted" style="padding:0 8px 2px">Tap a time to hear it again</div>' + lines.slice(0, 60).map(([l, m]) => {
+    const sec = (Number(m[1] || 0) * 3600) + Number(m[2]) * 60 + Number(m[3]);
+    return `<button data-sec="${sec}"><b>${esc(m[0].slice(1, -1))}</b><span>${esc(l.replace(m[0], '').trim() || '—')}</span></button>`;
+  }).join('') : '';
+}
+$('#padJumps').onclick = e => {
+  const b = e.target.closest('[data-sec]'); if (!b) return;
+  const sec = Number(b.dataset.sec), segs = current?.result?.segments || [];
+  let i = segs.findIndex(sg => sg.end > sec); if (i < 0) i = segs.length - 1;
+  if (current.job.audioParts) playFrom(sec);
+  else if (i >= 0) {
+    if (!isDesk()) setDTab('trans');
+    const el = document.querySelector(`#dTrans .seg-line[data-i="${i}"]`);
+    if (el) { $$('#dTrans .seg-line.active').forEach(x => x.classList.remove('active')); el.classList.add('active'); activeSeg = i; el.scrollIntoView({ behavior:'smooth', block:'center' }); }
+  }
+};
+padBox.addEventListener('input', padChanged);
+padBox.addEventListener('blur', () => {  // wait a moment, so a tap that caused the blur still lands where it was aimed
+  setTimeout(() => { if (document.activeElement !== padBox) $('#vDetail').classList.remove('typing'); }, 400);
+  savePad();
+});
+padBox.addEventListener('focus', () => { if (!isDesk()) $('#vDetail').classList.add('typing'); });
+padBox.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); savePad(); return; }
+  if (e.altKey && e.code === 'KeyT') { e.preventDefault(); addTime(); return; }
+  if (e.key === 'Enter' && !e.shiftKey && $('#padAuto').checked && !e.isComposing) { e.preventDefault(); insertPad('\n' + stamp()); }
+});
+$('#padTime').onclick = addTime;
+$('#padAuto').checked = store.get('ghs_pad_auto') === '1';
+$('#padAuto').onchange = () => store.set('ghs_pad_auto', $('#padAuto').checked ? '1' : '0');
+$('#padCopy').onclick = async () => { try { await navigator.clipboard.writeText(padBox.value); toast('Notes copied'); } catch (e) { toast('Could not copy'); } };
+$('#padDl').onclick = () => {
+  const head = current.job.title + '\n' + new Date(current.job.created).toLocaleDateString([], { month:'long', day:'numeric', year:'numeric' }) + '\n\n';
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([head + padBox.value], { type:'text/plain' }));
+  a.download = fileBase() + ' - my notes.txt'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+};
+document.addEventListener('visibilitychange', () => { if (document.hidden) flushPad(); });
 
 /* ---------------- audio player (synced with the transcript) ---------------- */
 const aud = $('#aud');
