@@ -525,7 +525,7 @@ table.users th{color:var(--muted);font-weight:500;font-size:12px}
               <button class="pbtn" id="rPause" style="min-height:44px;padding:8px 18px">Pause</button>
               <button class="btn amber" id="rStop">Stop &amp; save</button>
             </div>
-            <div class="tiny" id="rInfo" style="text-align:center;margin-top:10px;color:var(--studio-muted)">Audio is saved online every 30 seconds while you record.</div>
+            <div class="tiny" id="rInfo" style="text-align:center;margin-top:10px;color:var(--studio-muted)">Audio is saved online every 5 minutes while you record.</div>
           </div>
           <div id="rLiveCard">
             <h3 style="margin-top:0">Live captions <span id="rWordsH" class="tag" style="display:none"></span> <span class="muted small" style="font-family:var(--sans);font-weight:400">— the final transcript will be more accurate</span></h3>
@@ -640,7 +640,8 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbxYxBHdMIGY-GY0HdSG8iL1
 /* ================================================== */
 
 const PART_SIZE = 4 * 1024 * 1024;   // upload chunk size (4 MB)
-const FLUSH_SECONDS = 30;            // live recording: save to Drive every 30 s
+const FLUSH_SECONDS = 5 * 60;        // live recording: save a piece to Drive every 5 minutes (one recording, saved in pieces)
+const FLUSH_TEXT = FLUSH_SECONDS >= 60 ? (FLUSH_SECONDS / 60) + ' minutes' : FLUSH_SECONDS + ' seconds';
 
 const $ = s => document.querySelector(s);
 const $$ = s => Array.from(document.querySelectorAll(s));
@@ -1986,7 +1987,7 @@ async function startRec(){
   $('#recSetup').classList.add('hidden'); $('#rCtrls').classList.remove('hidden');
   $('#rLive').innerHTML = '<i>Listening…</i>';
   showWordCount(0);
-  $('#rInfo').textContent = 'Recording… audio is saved online every 30 seconds.';
+  $('#rInfo').textContent = 'Recording… audio is saved online every ' + FLUSH_TEXT + '. Keep this page open.';
   startCaptions();
 }
 function flush(){
@@ -2038,7 +2039,7 @@ function resetRecUI(){
   $('#recSetup').classList.remove('hidden'); $('#rCtrls').classList.add('hidden');
   $('#rTimer').textContent = '00:00'; $('#rTitle').value = '';
   $('#rWords').textContent = ''; $('#rWordsH').style.display = 'none';
-  $('#rInfo').textContent = 'Audio is saved online every 30 seconds while you record.';
+  $('#rInfo').textContent = 'Audio is saved online every ' + FLUSH_TEXT + ' while you record.';
 }
 // Live word count, from the live captions (the final transcript's count can differ a little)
 function countWords(t){ return (t.match(/[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu) || []).length; }
