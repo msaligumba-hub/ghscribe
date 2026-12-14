@@ -520,6 +520,7 @@ table.users th{color:var(--muted);font-weight:500;font-size:12px}
             </div>
             <button class="recbtn" id="rBtn">REC</button>
             <div class="timer" id="rTimer">00:00</div>
+            <div class="tiny" id="rWords" style="text-align:center;color:var(--studio-muted)"></div>
             <div class="row hidden" id="rCtrls" style="justify-content:center;margin-top:8px">
               <button class="pbtn" id="rPause" style="min-height:44px;padding:8px 18px">Pause</button>
               <button class="btn amber" id="rStop">Stop &amp; save</button>
@@ -527,7 +528,7 @@ table.users th{color:var(--muted);font-weight:500;font-size:12px}
             <div class="tiny" id="rInfo" style="text-align:center;margin-top:10px;color:var(--studio-muted)">Audio is saved online every 30 seconds while you record.</div>
           </div>
           <div id="rLiveCard">
-            <h3 style="margin-top:0">Live captions <span class="muted small" style="font-family:var(--sans);font-weight:400">— the final transcript will be more accurate</span></h3>
+            <h3 style="margin-top:0">Live captions <span id="rWordsH" class="tag" style="display:none"></span> <span class="muted small" style="font-family:var(--sans);font-weight:400">— the final transcript will be more accurate</span></h3>
             <div class="live" id="rLive"><i>Captions will appear here…</i></div>
           </div>
         </div>
@@ -1984,6 +1985,7 @@ async function startRec(){
   $('#rBtn').textContent = 'STOP'; $('#rBtn').classList.add('on');
   $('#recSetup').classList.add('hidden'); $('#rCtrls').classList.remove('hidden');
   $('#rLive').innerHTML = '<i>Listening…</i>';
+  showWordCount(0);
   $('#rInfo').textContent = 'Recording… audio is saved online every 30 seconds.';
   startCaptions();
 }
@@ -2035,8 +2037,17 @@ function resetRecUI(){
   $('#rBtn').textContent = 'REC'; $('#rBtn').classList.remove('on'); $('#rPause').textContent = 'Pause';
   $('#recSetup').classList.remove('hidden'); $('#rCtrls').classList.add('hidden');
   $('#rTimer').textContent = '00:00'; $('#rTitle').value = '';
+  $('#rWords').textContent = ''; $('#rWordsH').style.display = 'none';
   $('#rInfo').textContent = 'Audio is saved online every 30 seconds while you record.';
 }
+// Live word count, from the live captions (the final transcript's count can differ a little)
+function countWords(t){ return (t.match(/[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu) || []).length; }
+function showWordCount(n){
+  if (!SR || !$('#rCaps').checked) { $('#rWords').textContent = 'Turn on live captions to see a word count'; $('#rWordsH').style.display = 'none'; return; }
+  const t = n.toLocaleString() + (n === 1 ? ' word' : ' words');
+  $('#rWords').textContent = t + ' so far'; $('#rWordsH').textContent = t; $('#rWordsH').style.display = '';
+}
+$('#rCaps').addEventListener('change', () => { if (rec) { showWordCount(countWords(rec.finalText)); } });
 function startCaptions(){
   if (!SR || !$('#rCaps').checked || !rec) return;
   const r = rec;
@@ -2049,6 +2060,7 @@ function startCaptions(){
       const t = e.results[i][0].transcript;
       if (e.results[i].isFinal) r.finalText += t.trim() + ' '; else interim += t;
     }
+    showWordCount(countWords(r.finalText + ' ' + interim));
     const box = $('#rLive');
     box.innerHTML = esc(r.finalText) + '<i>' + esc(interim) + '</i>';
     box.scrollTop = box.scrollHeight;
