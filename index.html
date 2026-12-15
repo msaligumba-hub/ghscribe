@@ -289,6 +289,8 @@ nav#tabs .recbig{width:58px;height:58px;min-width:58px;border-radius:50%;backgro
 .drop{border:2px dashed var(--line2);border-radius:16px;padding:30px;text-align:center;cursor:pointer;display:block;width:100%;color:var(--ink)}
 .drop.over{border-color:var(--accent);background:var(--panel)}
 .voicerow{display:flex;gap:8px} .voicerow select{flex:1}
+.voicerow input{flex:1;min-width:0}
+.orline{display:flex;align-items:center;gap:10px;margin:16px 0 10px;color:var(--muted);font-size:13px}.orline::before,.orline::after{content:"";flex:1;border-top:1px solid var(--line2)}
 .twocol{display:grid;gap:16px}
 @media (min-width:1024px){ .twocol{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start} }
 table.users{width:100%;border-collapse:collapse;font-size:14px}
@@ -550,6 +552,9 @@ table.users th{color:var(--muted);font-weight:500;font-size:12px}
             <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>
             <div><b>Tap to choose a file</b> or drag it here</div><div class="muted small">MP3, M4A, WAV, MP4, and more</div></button>
           <input type="file" id="uFile" accept="audio/*,video/*,.mp3,.m4a,.wav,.aac,.ogg,.flac,.mp4,.mov,.webm" class="hidden">
+          <div class="orline"><span>or paste a video link</span></div>
+          <div class="voicerow"><input id="uLink" type="url" inputmode="url" autocomplete="off" placeholder="https://www.youtube.com/watch?v=…" aria-label="Video link"><button class="btn primary" id="uLinkGo">Transcribe</button></div>
+          <div class="muted tiny" style="margin-top:6px">YouTube, Facebook, Google Drive and most video pages. The laptop downloads the sound, so private videos won't work. Please only use videos that Greater Heights owns or has permission to use.</div>
           <div id="uProg" class="hidden" style="margin-top:14px"><div id="uProgText" class="small"></div><div class="bar"><i id="uBar"></i></div></div>
         </div>
         <div class="card hidden" id="ttsCard" style="max-width:760px">
@@ -675,7 +680,7 @@ const LANG = {auto:'Auto', en:'English', tl:'Filipino'};
 const STATUS = {uploading:'Uploading', waiting:'In line', transcribing:'Transcribing', generating:'Creating audio', done:'Done', error:'Error'};
 const PENDING = ['uploading','waiting','transcribing','generating'];
 const KIND_LABEL = { sermon:'Sermon', meeting:'Meeting' };
-const SRC_LABEL = { live:'Live', upload:'Upload', tts:'Text to audio', translate:'Translation' };
+const SRC_LABEL = { live:'Live', upload:'Upload', link:'Video link', tts:'Text to audio', translate:'Translation' };
 const SHARE_LABEL = { private:'Only me', members:'Members', public:'Public link' };
 const ICON_PLAY = '<path d="M8 5v14l11-7z"/>', ICON_PAUSE = '<rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/>';
 
@@ -1932,6 +1937,32 @@ async function uploadFile(file){
     setTimeout(() => { $('#uProg').classList.add('hidden'); if (!$('#vUpload').classList.contains('hidden')) { loadJobs(); show('vLib'); }; }, 1500);
   } catch (e) { prog('Upload failed: ' + e.message, 0); }
   busy = false;
+}
+
+
+
+/* ---------------- video link ---------------- */
+$('#uLinkGo').onclick = () => submitLink();
+$('#uLink').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); submitLink(); } };
+
+async function submitLink(){
+  if (busy) return toast('Please wait for the current upload.');
+  const url = $('#uLink').value.trim();
+  if (!url) return toast('Paste a video link first.');
+  if (!/^https?:\/\/[^\s\/?#]+\.[^\s]+$/i.test(url)) return toast('Please paste a full link that starts with https://');
+  busy = true; $('#uLinkGo').disabled = true;
+  const prog = (t, pct) => { $('#uProg').classList.remove('hidden'); $('#uProgText').textContent = t; $('#uBar').style.width = pct + '%'; };
+  try {
+    prog('Adding the link…', 30);
+    await api('createLinkJob', { url, title:$('#uTitle').value.trim(), language:$('#uLang').value, share:$('#uShare').value, kind:$('#uKind').value });
+    prog('Added! The laptop will download the video and transcribe it.', 100);
+    $('#uLink').value = ''; $('#uTitle').value = '';
+    toast('Link added');
+    setTimeout(() => { $('#uProg').classList.add('hidden'); if (!$('#vUpload').classList.contains('hidden')) { loadJobs(); show('vLib'); }; }, 1800);
+  } catch (e) {
+    prog(/Unknown action/i.test(e.message) ? 'Video links need the latest GH Scribe server update. Please ask the admin.' : 'Could not add the link: ' + e.message, 0);
+  }
+  busy = false; $('#uLinkGo').disabled = false;
 }
 
 
